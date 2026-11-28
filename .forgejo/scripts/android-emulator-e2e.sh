@@ -83,8 +83,14 @@ echo no | avdmanager create avd -n "etph$API" -k "$IMG" -d pixel_5 --force >/dev
 # The tests need a fraction of that.
 AVD_DIR="${ANDROID_AVD_HOME:-$HOME/.android/avd}/etph$API.avd"
 if [ -f "$AVD_DIR/config.ini" ]; then
-  sed -i '/^disk.dataPartition.size=/d' "$AVD_DIR/config.ini"
+  # Whitespace-tolerant: a 'disk.dataPartition.size = 6G' line (any spacing) must go too, or the
+  # emulator still asks for 6 GB x1.2 (run 31991, API 26: "need 7372.80 MB, available 7249").
+  sed -i -E '/^[[:space:]]*disk\.dataPartition\.size[[:space:]]*=/d' "$AVD_DIR/config.ini"
   echo "disk.dataPartition.size=2G" >>"$AVD_DIR/config.ini"
+  grep -n 'dataPartition' "$AVD_DIR/config.ini" | sed "s/^/avd config: /"
+else
+  echo "FAIL: [API $API] no AVD config.ini at $AVD_DIR (avdmanager put it elsewhere): the data partition size cannot be capped"
+  ls -la "${ANDROID_AVD_HOME:-$HOME/.android/avd}" 2>&1 | head
 fi
 ls -l /dev/kvm
 boot_emulator() { # one emulator boot, 0 = booted

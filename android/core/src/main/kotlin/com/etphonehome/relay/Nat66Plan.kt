@@ -72,8 +72,8 @@ object Nat66Plan {
         return s
     }
 
-    /** The phone's own address on the tunnel: first host of the /64 (fd00:e7:70:1::/64 -> fd00:e7:70:1::1). */
-    fun phoneAddress(subnet6: String) = subnet6.removeSuffix("/64") + "1"
+    /** The phone's own address on the tunnel: ::2, like 10.0.0.2 in v4 (the desktop end is ::1), e.g. fd00:e7:70:1::/64 -> fd00:e7:70:1::2. */
+    fun phoneAddress(subnet6: String) = subnet6.removeSuffix("/64") + "2"
 
     /** Gives the tun device its v6 address, which also installs the on-link route replies to the desktop need. */
     fun addressSteps(p: Params): List<KernelNatPlan.Step> {

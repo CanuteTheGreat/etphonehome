@@ -7,6 +7,9 @@ package com.etphonehome.relay
  * falls back to the userspace relay when it reports Unavailable.
  */
 object RootStarter {
+    /** The tunnel's IPv6 prefix the desktop already uses (desktop ::1, phone ::2), so root mode forwards v6 too. */
+    const val TUNNEL_SUBNET6 = "fd65:7470:6800::/64"
+
     fun create(
         enabled: Boolean,
         helperPath: String,
@@ -15,7 +18,7 @@ object RootStarter {
     ): (((ByteArray) -> Unit) -> RootNatSession.Start)? {
         if (!enabled) return null
         return { toDesktop ->
-            RootNatSession.start(RootNatSession.Config(helperPath = helperPath, stateFile = stateFile), exec, toDesktop)
+            RootNatSession.start(RootNatSession.Config(helperPath = helperPath, stateFile = stateFile, subnet6 = TUNNEL_SUBNET6), exec, toDesktop)
         }
     }
 }

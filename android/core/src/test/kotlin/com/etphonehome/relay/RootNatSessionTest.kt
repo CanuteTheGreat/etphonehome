@@ -301,7 +301,7 @@ class RootNatSessionTest {
         val root = FakeRoot()
         val r = RootNatSession.start(cfg.copy(subnet6 = "fd00:e7:70:1::/64"), root, {}, { FakeProcess() }) as RootNatSession.Start.Ready
         assertTrue(r.session.ipv6)
-        val addr = root.log.indexOfFirst { it == "ip -6 addr replace fd00:e7:70:1::1/64 dev etph0 nodad" }
+        val addr = root.log.indexOfFirst { it == "ip -6 addr replace fd00:e7:70:1::2/64 dev etph0 nodad" }
         val v4 = root.log.indexOfFirst { it.contains("iptables") && it.contains("MASQUERADE") && !it.contains("ip6tables") }
         val v6 = root.log.indexOfFirst { it.contains("ip6tables") && it.contains("MASQUERADE") }
         assertTrue("v4 NAT first: $v4 < $addr < $v6", v4 in 0 until addr && addr < v6)

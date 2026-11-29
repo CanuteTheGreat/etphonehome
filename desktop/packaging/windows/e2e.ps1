@@ -18,13 +18,34 @@ function Fail($m) { Write-Host "FAIL: $m"; $script:Fail++ }
 $Exe = "C:\Program Files\ETPH\etphonehome.exe"
 $Cfg = "C:\ProgramData\ETPH\config.toml"
 
+# ---- clean slate ----------------------------------------------------------
+# The Windows CI VM is persistent. A run that died before its uninstall step leaves ETPH installed (and the
+# service / tray / GUI / stand-in running from C:\Program Files\ETPH); every later run then fails the same way:
+# the older MSI is refused over the newer product (1603) and the new MSI wants a restart because its files are
+# in use (1641), so the red never clears by itself. Remove any leftover install first, the way an uninstall
+# would, and install with /norestart so a held file can never reboot the runner.
+function Remove-LeftoverEtph {
+  Stop-Service ETPH -Force -ErrorAction SilentlyContinue
+  foreach ($n in "etph-tray", "etphonehome-gui", "etphonehome", "etph-standin", "standin") { Get-Process $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+  $keys = @(Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq "ETPH" })
+  foreach ($k in $keys) {
+    $q = Start-Process msiexec.exe -ArgumentList "/x $($k.PSChildName) /qn /norestart" -Wait -PassThru
+    Write-Host "leftover ETPH $($k.PSChildName) $($k.DisplayVersion): msiexec /x exit $($q.ExitCode)"
+  }
+  if (Get-Service ETPH -ErrorAction SilentlyContinue) { & sc.exe delete ETPH | Out-Null }
+  if (Test-Path "C:\Program Files\ETPH") { Remove-Item "C:\Program Files\ETPH" -Recurse -Force -ErrorAction SilentlyContinue }
+  return $keys.Count
+}
+$left = Remove-LeftoverEtph
+if ($left -gt 0) { Write-Host "removed $left leftover ETPH install(s) from an earlier run" }
+
 # ---- install --------------------------------------------------------------
 # Upgrade path: an older ETPH first, then this one over it.
 if ($OldMsi) {
-  $p = Start-Process msiexec.exe -ArgumentList "/i `"$OldMsi`" /qn /l*v `"$W\msi-old.log`"" -Wait -PassThru
-  if ($p.ExitCode -eq 0) { Pass "older ETPH installed ($(Split-Path $OldMsi -Leaf))" } else { Fail "older MSI exit $($p.ExitCode)" }
+  $p = Start-Process msiexec.exe -ArgumentList "/i `"$OldMsi`" /qn /norestart /l*v `"$W\msi-old.log`"" -Wait -PassThru
+  if ($p.ExitCode -eq 0) { Pass "older ETPH installed ($(Split-Path $OldMsi -Leaf))" } else { Get-Content "$W\msi-old.log" -Tail 40 -ErrorAction SilentlyContinue; Fail "older MSI exit $($p.ExitCode)" }
 }
-$p = Start-Process msiexec.exe -ArgumentList "/i `"$Msi`" /qn /l*v `"$W\msi.log`"" -Wait -PassThru
+$p = Start-Process msiexec.exe -ArgumentList "/i `"$Msi`" /qn /norestart /l*v `"$W\msi.log`"" -Wait -PassThru
 if ($p.ExitCode -eq 0) { Pass "msiexec /i $(Split-Path $Msi -Leaf)" } else { Get-Content "$W\msi.log" -Tail 40; Fail "msiexec exit $($p.ExitCode)" }
 foreach ($f in "etphonehome.exe", "etph-tray.exe", "etphonehome-gui.exe", "wintun.dll") {
   if (Test-Path "C:\Program Files\ETPH\$f") { Pass "installed $f" } else { Fail "missing $f" }
@@ -130,7 +151,7 @@ else { Fail "GUI exited ($($gui.ExitCode))"; Write-Host "---- GUI stderr/stdout 
 if (-not $gui.HasExited) { $gui.Kill() }
 
 # ---- uninstall ------------------------------------------------------------
-$p = Start-Process msiexec.exe -ArgumentList "/x `"$Msi`" /qn /l*v `"$W\msi-x.log`"" -Wait -PassThru
+$p = Start-Process msiexec.exe -ArgumentList "/x `"$Msi`" /qn /norestart /l*v `"$W\msi-x.log`"" -Wait -PassThru
 if ($p.ExitCode -eq 0 -and -not (Test-Path "C:\Program Files\ETPH\*.exe") -and -not (Get-Service ETPH -ErrorAction SilentlyContinue)) { Pass "msiexec /x removes files and the service" } else { Fail "uninstall exit $($p.ExitCode); left: $(Get-ChildItem 'C:\Program Files\ETPH' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name); service: $((Get-Service ETPH -ErrorAction SilentlyContinue).Status)" }
 Stop-Process -Id $sp.Id -Force -ErrorAction SilentlyContinue
 # standin.bat's java child outlives cmd.exe; stop it so the job can end.

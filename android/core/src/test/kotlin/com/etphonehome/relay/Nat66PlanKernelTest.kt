@@ -75,10 +75,10 @@ class Nat66PlanKernelTest {
         // the second enable replaced the first: exactly one jump into each chain and one policy rule
         assertEquals(during, 1, Regex("-A FORWARD -j ETPH_FWD6").findAll(during).count())
         assertEquals(during, 1, Regex("-A POSTROUTING .*-j ETPH_NAT6").findAll(during).count())
-        assertEquals(during, 1, Regex("lookup main").findAll(during).count())
+        assertEquals(during, 1, Regex("to fd65:7470:6800::/64 lookup main").findAll(during).count())
 
         assertFalse(after, "ETPH_" in after)
-        assertFalse(after, "lookup main" in after)
+        assertFalse(after, "to fd65:7470:6800::/64 lookup main" in after)
         assertTrue(after, "fwd=0" in after)
     }
 }

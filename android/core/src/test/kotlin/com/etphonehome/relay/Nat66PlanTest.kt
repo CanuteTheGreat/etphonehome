@@ -95,12 +95,33 @@ class Nat66PlanTest {
     @Test
     fun disableSweepsStaleJumpsInTheNatTableAndInTheFilterTable() {
         val sweeps = Nat66Plan.disable(p).filter { it.argv.firstOrNull() == "sh" && it.argv.last().contains("ip6tables") && it.argv.last().contains(" -S ") }
-        assertEquals(2, sweeps.size)
+        assertEquals(3, sweeps.size)
         val nat = sweeps[0].argv.last()
         val filter = sweeps[1].argv.last()
         assertTrue(nat, nat.startsWith("ip6tables -w -t nat -S POSTROUTING ") && nat.contains("ip6tables -w -t nat -D \$r") && nat.contains("-j ETPH_NAT6"))
         assertTrue(filter, filter.startsWith("ip6tables -w -S FORWARD ") && filter.contains("ip6tables -w -D \$r") && filter.contains("-j ETPH_FWD6"))
         assertFalse(filter, filter.contains("-t "))
+        val mangle = sweeps[2].argv.last()
+        assertTrue(mangle, mangle.startsWith("ip6tables -w -t mangle -S FORWARD ") && mangle.contains("ip6tables -w -t mangle -D \$r") && mangle.contains("-j ETPH_MSS6"))
         assertTrue(sweeps.all { it.ignoreFailure })
+    }
+
+    @Test
+    fun tcpMssIsClampedBothWaysScopedToThePrefixAndIsBestEffort() {
+        val en = Nat66Plan.enable(p)
+        val lines = en.map { it.toString() }
+        val out = "ip6tables -w -t mangle -A ETPH_MSS6 -s fd00:e7:70:1::/64 -i etph0 -o rmnet_data0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu"
+        val back = "ip6tables -w -t mangle -A ETPH_MSS6 -d fd00:e7:70:1::/64 -i rmnet_data0 -o etph0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu"
+        assertTrue(lines.contains(out) && lines.contains(back))
+        val mss = en.drop(Nat66Plan.disable(p).size).filter { it.toString().contains("mangle") }
+        assertEquals(4, mss.size)
+        assertTrue("a kernel without TCPMSS must not abort root mode", mss.all { it.ignoreFailure })
+        assertTrue(lines.indexOf("ip6tables -w -t mangle -N ETPH_MSS6") < lines.indexOf(out))
+        assertTrue(lines.indexOf(back) < lines.indexOf("ip6tables -w -t mangle -I FORWARD 1 -j ETPH_MSS6"))
+        val dis = Nat66Plan.disable(p).map { it.toString() }
+        assertTrue(dis.indexOf("ip6tables -w -t mangle -D FORWARD -j ETPH_MSS6") < dis.indexOf("ip6tables -w -t mangle -F ETPH_MSS6"))
+        assertTrue(dis.indexOf("ip6tables -w -t mangle -F ETPH_MSS6") < dis.indexOf("ip6tables -w -t mangle -X ETPH_MSS6"))
+        // the IPv4 plan's chain is untouched
+        assertTrue(lines.none { it.contains("ETPH_MSS ") || it.endsWith("ETPH_MSS") })
     }
 }

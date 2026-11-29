@@ -14,6 +14,8 @@ package com.etphonehome.relay
 object Nat66Plan {
     const val NAT_CHAIN = "ETPH_NAT6"
     const val FWD_CHAIN = "ETPH_FWD6"
+    /** mangle-table chain that clamps the TCP MSS of tunnel flows (best effort), the v6 twin of [KernelNatPlan.MSS_CHAIN]. */
+    const val MSS_CHAIN = "ETPH_MSS6"
     /** One below the IPv4 policy-rule priorities' range start; sends replies for the prefix to the main table. */
     const val RETURN_RULE_PRIORITY = KernelNatPlan.RETURN_RULE_PRIORITY
 
@@ -68,6 +70,15 @@ object Nat66Plan {
         s += ip6t("-A", FWD_CHAIN, "-i", p.upstreamInterface, "-o", p.tunInterface, "-d", p.subnet6,
             "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT")
         s += ip6t("-I", "FORWARD", "1", "-j", FWD_CHAIN)
+        // The tunnel MTU is below the uplink's; without a clamp full-size IPv6 segments stall wherever ICMPv6
+        // "packet too big" is lost (IPv4 got this clamp earlier). Best effort: no xt_TCPMSS must not stop root mode.
+        s += ip6t("-t", "mangle", "-N", MSS_CHAIN, ignore = true)
+        for (dir in listOf(listOf("-s", p.subnet6, "-i", p.tunInterface, "-o", p.upstreamInterface),
+                           listOf("-d", p.subnet6, "-i", p.upstreamInterface, "-o", p.tunInterface))) {
+            s += ip6t("-t", "mangle", "-A", MSS_CHAIN, *dir.toTypedArray(), "-p", "tcp",
+                "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu", ignore = true)
+        }
+        s += ip6t("-t", "mangle", "-I", "FORWARD", "1", "-j", MSS_CHAIN, ignore = true)
         s += KernelNatPlan.Step(listOf("ip", "-6", "rule", "add", "to", p.subnet6, "lookup", "main", "priority", RETURN_RULE_PRIORITY.toString()))
         return s
     }
@@ -87,8 +98,12 @@ object Nat66Plan {
         val s = mutableListOf<KernelNatPlan.Step>()
         s += sweep("nat", "POSTROUTING", NAT_CHAIN)
         s += sweep(null, "FORWARD", FWD_CHAIN)
+        s += sweep("mangle", "FORWARD", MSS_CHAIN)
         s += KernelNatPlan.Step(listOf("sh", "-c",
             "for i in 1 2 3 4 5 6 7 8; do ip -6 rule del priority $RETURN_RULE_PRIORITY 2>/dev/null || break; done; true"), true)
+        s += ip6t("-t", "mangle", "-D", "FORWARD", "-j", MSS_CHAIN, ignore = true)
+        s += ip6t("-t", "mangle", "-F", MSS_CHAIN, ignore = true)
+        s += ip6t("-t", "mangle", "-X", MSS_CHAIN, ignore = true)
         s += ip6t("-D", "FORWARD", "-j", FWD_CHAIN, ignore = true)
         s += ip6t("-F", FWD_CHAIN, ignore = true)
         s += ip6t("-X", FWD_CHAIN, ignore = true)

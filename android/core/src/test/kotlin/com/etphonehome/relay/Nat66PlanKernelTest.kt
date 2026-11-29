@@ -50,7 +50,7 @@ class Nat66PlanKernelTest {
         val address = Nat66Plan.addressSteps(p).joinToString("\n") { cmd(it) }
         val enable = Nat66Plan.enable(p).joinToString("\n") { cmd(it) }
         val disable = Nat66Plan.disable(p).joinToString("\n") { cmd(it) }
-        val dump = "echo '== state'; ip6tables -w -t nat -S; ip6tables -w -S; ip -6 rule show; ip -6 addr show dev etph0; " +
+        val dump = "echo '== state'; ip6tables -w -t nat -S; ip6tables -w -t mangle -S; ip6tables -w -S; ip -6 rule show; ip -6 addr show dev etph0; " +
             "echo \"fwd=\$(cat /proc/sys/net/ipv6/conf/all/forwarding)\"; " +
             "echo \"ra=\$(cat /proc/sys/net/ipv6/conf/up0/accept_ra)\""
         // address, enable twice (a crashed earlier run must not break the next), dump, disable, dump again.
@@ -70,6 +70,11 @@ class Nat66PlanKernelTest {
         assertEquals(during, setOf("-A", "ETPH_FWD6", "-i", "etph0", "-o", "up0", "-s", "fd65:7470:6800::/64", "-j", "ACCEPT"), egress!!.trim().split(" ").toSet())
         assertTrue(during, "--ctstate RELATED,ESTABLISHED -j ACCEPT" in during)
         assertTrue(during, "to fd65:7470:6800::/64 lookup main" in during)
+        // MSS clamp is best effort (needs xt_TCPMSS): if the kernel took the chain, the jump and both rules are there
+        if ("-N ETPH_MSS6" in during) {
+            assertEquals(during, 1, Regex("-A FORWARD -j ETPH_MSS6").findAll(during).count())
+            assertTrue(during, during.lines().count { it.startsWith("-A ETPH_MSS6 ") && "TCPMSS" in it } in setOf(0, 2))
+        }
         assertTrue(during, "fwd=1" in during)
         assertTrue(during, "ra=2" in during)
         // the second enable replaced the first: exactly one jump into each chain and one policy rule

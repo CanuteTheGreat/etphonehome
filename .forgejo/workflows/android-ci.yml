@@ -187,14 +187,14 @@ jobs:
           cargo test -p etphonehome-tun-pipe --test real_tun -- --nocapture
       - name: Set up Android SDK
         run: .forgejo/scripts/setup-android-sdk.sh
-      - name: Run KernelNat*KernelTest (plan + real forwarding) (required)
+      - name: Run KernelNat*KernelTest + Nat66PlanKernelTest (plan + real forwarding) (required)
         working-directory: android/core
         env:
           ETPH_KERNEL_E2E_REQUIRED: '1'
         run: |
           export ANDROID_HOME="$HOME/android-sdk"
           for attempt in 1 2 3; do
-            ../gradlew --max-workers=2 test --tests '*KernelNatPlanKernelTest' --tests '*KernelNatForwardingKernelTest' && break
+            ../gradlew --max-workers=2 test --tests '*KernelNatPlanKernelTest' --tests '*KernelNatForwardingKernelTest' --tests '*Nat66PlanKernelTest' && break
             [ "$attempt" -eq 3 ] && exit 1
             sleep 20
           done

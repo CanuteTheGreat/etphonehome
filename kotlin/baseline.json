@@ -1,7 +1,7 @@
 {
  "id": "kotlin",
  "last_full": "2026-11-28",
- "sha": "8d0ba36aa1120bf672075832e25d81e50ca718a0",
+ "sha": "e0e5bda448dda9a31c15fd1a0aa6126017b211a0",
  "survivors": [
   "com.etphonehome.filter.FilterConfigKt.parseWireRule$ports: org.pitest.mutationtest.engine.gregor.mutators.returns.EmptyObjectReturnValsMutator: replaced return value with Collections.emptyList for com/etphonehome/filter/FilterConfigKt::parseWireRule$ports",
   "com.etphonehome.filter.FilterConfigKt.parseWireRule: org.pitest.mutationtest.engine.gregor.mutators.NegateConditionalsMutator: negated conditional",

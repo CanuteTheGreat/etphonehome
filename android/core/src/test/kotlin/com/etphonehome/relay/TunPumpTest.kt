@@ -296,4 +296,92 @@ class TunPumpTest {
         try { TunPump(FakeTun(), "10.0.0.0/30", {}, subnet6 = "2001:db8::/64"); org.junit.Assert.fail() }
         catch (e: IllegalArgumentException) { /* ok */ }
     }
+
+    private fun v6Pump(out: MutableList<ByteArray> = mutableListOf(), mtu: Int = 1400): Pair<TunPump, FakeTun> {
+        val tun = FakeTun()
+        return TunPump(tun, "10.0.0.0/30", { out += it }, mtu = mtu, subnet6 = "fd00:e7:70:1::/64") to tun
+    }
+    private val ours6 = ByteArray(16).also { it[0] = 0xfd.toByte(); it[3] = 0xe7.toByte(); it[5] = 0x70; it[7] = 1; it[15] = 5 }
+    private fun v6to(dst: ByteArray, payloadLen: Int = 10) = Ipv6Builder.udp(ours6, 5000, dst, 53, ByteArray(payloadLen), 0, payloadLen)
+    private val global6 = ByteArray(16).also { it[0] = 0x20; it[1] = 0x01; it[15] = 9 }
+
+    @Test
+    fun v6PacketOfExactlyMtuPlus100IsForwardedAndOneMoreIsNot() {
+        val (p, tun) = v6Pump(mtu = 1400)
+        p.start()
+        // 40 header + 8 udp + payload: payload length > 255 exercises the high length byte
+        val max = v6to(global6, 1500 - 48)
+        assertEquals(1500, max.size)
+        assertTrue(p.fromDesktop(max))
+        assertEquals(1, tun.written.size)
+        assertFalse(p.fromDesktop(v6to(global6, 1501 - 48)))
+        assertEquals(1, tun.written.size)
+        p.close()
+    }
+
+    @Test
+    fun v6HeaderOnlyPacketIsForwardedButTruncatedOnesAreNot() {
+        val (p, tun) = v6Pump()
+        p.start()
+        val hdr = v6to(global6).copyOf(40)
+        hdr[4] = 0; hdr[5] = 0                    // payload length 0 = bare 40-byte header
+        assertTrue(p.fromDesktop(hdr))
+        assertFalse(p.fromDesktop(hdr.copyOf(39)))
+        assertEquals(1, tun.written.size)
+        p.close()
+    }
+
+    @Test
+    fun v6PacketWithAWrongVersionNibbleIsRefused() {
+        val (p, tun) = v6Pump()
+        p.start()
+        val bad = v6to(global6); bad[0] = 0x50
+        assertFalse(p.fromDesktop(bad))
+        assertEquals(0, tun.written.size)
+        p.close()
+    }
+
+    @Test
+    fun v6MulticastIsRefusedButSiteLocalAndNearLinkLocalAreForwarded() {
+        val (p, tun) = v6Pump()
+        p.start()
+        val mc = ByteArray(16).also { it[0] = 0xff.toByte(); it[1] = 0x02; it[15] = 1 }
+        assertFalse(p.fromDesktop(v6to(mc)))
+        assertEquals(0, tun.written.size)
+        val site = ByteArray(16).also { it[0] = 0xfe.toByte(); it[1] = 0xc0.toByte(); it[15] = 1 }   // fec0::, not fe80::/10
+        assertTrue(p.fromDesktop(v6to(site)))
+        val fe40 = ByteArray(16).also { it[0] = 0xfe.toByte(); it[1] = 0x40; it[15] = 1 }
+        assertTrue(p.fromDesktop(v6to(fe40)))
+        assertEquals(2, tun.written.size)
+        p.close()
+    }
+
+    @Test
+    fun v6SourceMustMatchEveryByteOfThePrefix() {
+        val (p, tun) = v6Pump()
+        p.start()
+        for (i in 0 until 8) {
+            val src = ours6.copyOf(); src[i] = (src[i] + 1).toByte()
+            assertFalse("byte $i", p.fromDesktop(Ipv6Builder.udp(src, 1, global6, 1, ByteArray(4), 0, 4)))
+        }
+        assertEquals(0, tun.written.size)
+        p.close()
+    }
+
+    @Test
+    fun v6IsRefusedWhenThePumpHasNoSubnet6() {
+        val tun = FakeTun(); val out = mutableListOf<ByteArray>()
+        val p = TunPump(tun, "10.0.0.0/30", { out += it })
+        p.start()
+        assertFalse(p.fromDesktop(v6to(global6)))
+        assertEquals(0, tun.written.size)
+        assertEquals(1, out.size)       // ICMPv6 no-route
+        p.close()
+    }
+
+    @Test
+    fun badSubnet6ExplainsWhy() {
+        try { TunPump(FakeTun(), "10.0.0.0/30", {}, subnet6 = "2001:db8::/64"); org.junit.Assert.fail() }
+        catch (e: IllegalArgumentException) { assertTrue(e.message, e.message!!.contains("ULA /64")) }
+    }
 }

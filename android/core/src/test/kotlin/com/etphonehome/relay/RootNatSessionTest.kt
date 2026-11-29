@@ -31,6 +31,7 @@ class RootNatSessionTest {
         var route: String = "1.1.1.1 via 10.1.2.3 dev rmnet_data0 table 1002 src 10.1.2.4",
         @Volatile var failOn: String? = null,
         val ipForward: ExecResult = ExecResult(0, "1"),
+        val ipForward6: ExecResult = ExecResult(0, ""),
     ) : CommandExecutor {
         val log = mutableListOf<String>()
         override fun run(argv: List<String>): ExecResult {
@@ -40,6 +41,7 @@ class RootNatSessionTest {
                 line == "id -u" -> ExecResult(0, uid)
                 line.startsWith("ip route get") -> ExecResult(if (route.isEmpty()) 2 else 0, route)
                 line == "cat /proc/sys/net/ipv4/ip_forward" -> ipForward
+                line == "cat /proc/sys/net/ipv6/conf/all/forwarding" -> ipForward6
                 failOn?.let { line.contains(it) } == true && !line.contains(" del ") && !line.contains("-D") && !line.contains("-F") && !line.contains("-X") -> ExecResult(1, "boom")
                 else -> ExecResult(0, "")
             }
@@ -327,5 +329,97 @@ class RootNatSessionTest {
         assertFalse(r.session.ipv6)
         assertFalse(root.log.any { it.contains("ip6tables") })
         r.session.close()
+    }
+
+    private val cfg6 = cfg.copy(subnet6 = "fd00:e7:70:1::/64")
+    private fun restored6(root: FakeRoot) = root.log.last { it.startsWith("sysctl -w net.ipv6.conf.all.forwarding=") }
+
+    @Test fun ipv6ForwardingIsRestoredToItsPreviousValue() {
+        for (prev in listOf("0", "1")) {
+            val root = FakeRoot(ipForward6 = ExecResult(0, prev))
+            val r = RootNatSession.start(cfg6, root, {}, { FakeProcess() }) as RootNatSession.Start.Ready
+            r.session.close()
+            assertEquals("sysctl -w net.ipv6.conf.all.forwarding=$prev", restored6(root))
+        }
+    }
+
+    @Test fun unreadableOrOddIpv6ForwardingValueFallsBackToZero() {
+        for (res in listOf(ExecResult(1, "1"), ExecResult(0, "2"), ExecResult(0, "yes"), ExecResult(0, ""))) {
+            val root = FakeRoot(ipForward6 = res)
+            val r = RootNatSession.start(cfg6, root, {}, { FakeProcess() }) as RootNatSession.Start.Ready
+            r.session.close()
+            assertEquals("$res", "sysctl -w net.ipv6.conf.all.forwarding=0", restored6(root))
+        }
+    }
+
+    @Test fun ipv6ForwardingLastLineOfOutputIsUsed() {
+        val root = FakeRoot(ipForward6 = ExecResult(0, "noise\n 1 \n"))
+        val r = RootNatSession.start(cfg6, root, {}, { FakeProcess() }) as RootNatSession.Start.Ready
+        r.session.close()
+        assertEquals("sysctl -w net.ipv6.conf.all.forwarding=1", restored6(root))
+    }
+
+    @Test fun ipv6IsOnWhenSetupSucceeds() {
+        val root = FakeRoot()
+        val r = RootNatSession.start(cfg6, root, {}, { FakeProcess() }) as RootNatSession.Start.Ready
+        assertTrue(r.session.ipv6)
+        assertTrue(root.log.any { it.contains("ip6tables") && it.contains("-o rmnet_data0 -j MASQUERADE") })
+        r.session.close()
+    }
+
+    @Test fun helperFailureWithIpv6RollsTheV6RulesBackToo() {
+        val root = FakeRoot()
+        val r = RootNatSession.start(cfg6, root, {}, { FakeProcess(alive = false) })
+        assertTrue(r is RootNatSession.Start.Unavailable)
+        assertTrue(root.log.any { it.contains("ip6tables") && it.contains("-X ETPH_NAT6") })
+        assertEquals("sysctl -w net.ipv6.conf.all.forwarding=0", restored6(root))
+    }
+
+    @Test fun helperFailureWithoutIpv6RunsNoV6Command() {
+        val root = FakeRoot()
+        val r = RootNatSession.start(cfg, root, {}, { FakeProcess(alive = false) })
+        assertTrue(r is RootNatSession.Start.Unavailable)
+        assertTrue(root.log.none { it.contains("ip6tables") || it.contains("ipv6") })
+    }
+
+    @Test fun uplinkChangeMovesTheV6NatToo() {
+        val root = FakeRoot()
+        val s = (RootNatSession.start(cfg6, root, {}, { LiveHelper() }) as RootNatSession.Start.Ready).session
+        val n = root.log.size
+        root.route = "1.1.1.1 dev wlan0 table 1003 src 192.168.1.9"
+        assertEquals(true, s.refreshUpstream())
+        val after = root.log.drop(n)
+        assertTrue(after.any { it.contains("ip6tables") && it.contains("-o wlan0 -j MASQUERADE") })
+        assertTrue(after.any { it.contains("ip6tables") && it.contains("-X ETPH_NAT6") })   // old v6 rules swept first
+        assertTrue(s.ipv6)
+        s.close()
+        assertTrue(root.log.takeLast(25).any { it.contains("ip6tables") && it.contains("-o wlan0") })
+    }
+
+    @Test fun uplinkChangeWithFailedV6SwitchKeepsIpv4AndTurnsV6Off() {
+        val root = FakeRoot()
+        val s = (RootNatSession.start(cfg6, root, {}, { LiveHelper() }) as RootNatSession.Start.Ready).session
+        root.route = "1.1.1.1 dev wlan0 table 1003 src 192.168.1.9"
+        root.failOn = "ip6tables -w -t nat -A ETPH_NAT6"
+        assertEquals(true, s.refreshUpstream())
+        assertFalse(s.ipv6)
+        val n = root.log.size
+        root.failOn = null
+        root.route = "1.1.1.1 dev rmnet_data0 table 1002 src 10.1.2.4"
+        assertEquals(true, s.refreshUpstream())
+        assertTrue("v6 stays off once it failed", root.log.drop(n).none { it.contains("ip6tables") })
+        assertFalse(s.ipv6)
+        s.close()
+    }
+
+    @Test fun uplinkChangeWithoutIpv6RunsNoV6Command() {
+        val root = FakeRoot()
+        val s = (RootNatSession.start(cfg, root, {}, { LiveHelper() }) as RootNatSession.Start.Ready).session
+        val n = root.log.size
+        root.route = "1.1.1.1 dev wlan0 table 1003 src 192.168.1.9"
+        assertEquals(true, s.refreshUpstream())
+        assertTrue(root.log.drop(n).none { it.contains("ip6tables") })
+        s.close()
+        assertTrue(root.log.none { it.contains("ip6tables") })
     }
 }

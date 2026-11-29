@@ -1,6 +1,7 @@
 package com.etphonehome.relay
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -89,5 +90,17 @@ class Nat66PlanTest {
         assertEquals("fd00:e7:70:1::2", Nat66Plan.phoneAddress("fd00:e7:70:1::/64"))
         assertEquals(listOf("ip", "-6", "addr", "replace", "fd00:e7:70:1::2/64", "dev", "etph0", "nodad"),
             Nat66Plan.addressSteps(p).single().argv)
+    }
+
+    @Test
+    fun disableSweepsStaleJumpsInTheNatTableAndInTheFilterTable() {
+        val sweeps = Nat66Plan.disable(p).filter { it.argv.firstOrNull() == "sh" && it.argv.last().contains("ip6tables") && it.argv.last().contains(" -S ") }
+        assertEquals(2, sweeps.size)
+        val nat = sweeps[0].argv.last()
+        val filter = sweeps[1].argv.last()
+        assertTrue(nat, nat.startsWith("ip6tables -w -t nat -S POSTROUTING ") && nat.contains("ip6tables -w -t nat -D \$r") && nat.contains("-j ETPH_NAT6"))
+        assertTrue(filter, filter.startsWith("ip6tables -w -S FORWARD ") && filter.contains("ip6tables -w -D \$r") && filter.contains("-j ETPH_FWD6"))
+        assertFalse(filter, filter.contains("-t "))
+        assertTrue(sweeps.all { it.ignoreFailure })
     }
 }

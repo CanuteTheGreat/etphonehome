@@ -629,8 +629,14 @@ if [ "$SUOK" = 1 ]; then
   adb forward tcp:8888 tcp:8888 >/dev/null
   client kernelnat usb --interface etph0 --reconnect --max-retries 0
   if wait_iface 30; then
-    sleep 3
-    ST=$(text_of statsText)
+    # The details refresh on the app's stats tick: a slow emulator (API 26, run 32593) had no Path line yet
+    # 3 s after the tunnel came up although the kernel NAT worked. Poll for it instead of one early read.
+    ST=""
+    for _ in $(seq 1 15); do
+      sleep 2
+      ST=$(text_of statsText)
+      grep -q '^Path:' <<<"$ST" && break
+    done
     grep -q "Path: kernel NAT (root mode)" <<<"$ST" \
       && pass "kernel NAT: the details say kernel NAT (root mode)" \
       || { adb logcat -d -s ETPhoneHome:* | tail -30; fail "kernel NAT: not on the kernel path ('$(grep -m1 '^Path:' <<<"$ST")')"; }

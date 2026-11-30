@@ -42,7 +42,12 @@ for img in $DISTROS; do
   ALL_DESKTOPS+=("$DESKTOP")
   echo
   echo "=============== $img ==============="
-  if ! docker pull -q "${PLAT[@]}" "$img" >/dev/null 2>&1; then
+  pulled=0
+  for attempt in 1 2 3 4; do
+    if docker pull -q "${PLAT[@]}" "$img" >/dev/null 2>&1; then pulled=1; break; fi
+    echo "pull $img attempt $attempt failed; retrying"; sleep $((attempt * 15))
+  done
+  if [ "$pulled" != 1 ]; then
     echo "FAIL: $img: image pull failed"
     FAIL=$((FAIL + 1)); RESULTS+=("$img: image pull failed"); continue
   fi

@@ -51,7 +51,7 @@ DESC = ("Errant Solutions ETPH: use a phone running the ETPH app as this router'
         "internet (WAN) over USB (built-in ADB host, no adb package) or Wi-Fi (TLS). Adds the netifd protocol "
         "'etph'.")
 URL = "https://errant.solutions/etphonehome/"
-MAINT = "Errant Solutions <support@errant.solutions>"
+MAINT = "Errant Solutions <help@support.errant.solutions>"
 
 POSTINST = r"""#!/bin/sh
 [ -n "$IPKG_INSTROOT" ] && exit 0

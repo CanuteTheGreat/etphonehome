@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Email security@errant.solutions with a description, affected version and reproduction steps. Please do not open a public issue for a vulnerability. You will get an acknowledgement within 3 business days and a fix or mitigation plan within 30 days for confirmed issues; we credit reporters who want it. The policy is also published at https://errant.solutions/.well-known/security.txt.
+Email security@support.errant.solutions with a description, affected version and reproduction steps. Please do not open a public issue for a vulnerability. You will get an acknowledgement within 3 business days and a fix or mitigation plan within 30 days for confirmed issues; we credit reporters who want it. The policy is also published at https://errant.solutions/.well-known/security.txt.
 
 ## Supported versions
 

@@ -63,7 +63,7 @@ def build(binary, version, out, arch, major):
         "origin": "net/etphonehome",
         "version": version,
         "comment": COMMENT,
-        "maintainer": "support@errant.solutions",
+        "maintainer": "help@support.errant.solutions",
         "www": "https://errant.solutions/etphonehome/",
         "abi": f"FreeBSD:{major}:{pkg_arch[0]}",
         "arch": f"freebsd:{major}:{pkg_arch[1]}",

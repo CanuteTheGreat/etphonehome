@@ -35,4 +35,4 @@ Open source (MIT license): https://github.com/CanuteTheGreat/etphonehome
 
 Your mobile plan's tethering rules still apply: check with your carrier if you're not sure tethering is allowed.
 
-Support: support@errant.solutions
+Support: help@support.errant.solutions

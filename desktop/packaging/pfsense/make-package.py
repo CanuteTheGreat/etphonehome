@@ -47,7 +47,7 @@ def main():
         "origin": f"net/{NAME}",
         "version": version,
         "comment": "ETPH: an Android phone as an uplink / WAN failover",
-        "maintainer": "support@errant.solutions",
+        "maintainer": "help@support.errant.solutions",
         "www": "https://errant.solutions/etphonehome/",
         "abi": "FreeBSD:*",
         "arch": "freebsd:*",

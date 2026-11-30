@@ -58,7 +58,7 @@
     <string name="pro_direct_link_title">Activate this license key?</string>
     <string name="pro_direct_remove_confirm">Remove the license key from this phone? You can enter it again at any time.</string>
     <string name="pro_direct_no_browser">No web browser found. Open %1$s on any device to buy ETPH Pro.</string>
-    <string name="pro_direct_fine_print_key">One key = ETPH Pro for you, on your phones. It works offline; when online, ETPH checks once a day whether the purchase was refunded. Refunds: email support@errant.solutions within 30 days. Payment data is handled by Stripe; Errant Solutions never sees your card.</string>
+    <string name="pro_direct_fine_print_key">One key = ETPH Pro for you, on your phones. It works offline; when online, ETPH checks once a day whether the purchase was refunded. Refunds: email help@support.errant.solutions within 30 days. Payment data is handled by Stripe; Errant Solutions never sees your card.</string>
     <string name="pro_direct_fine_print">Pro bought on Google Play belongs to the Google account and works in the copy installed from Google Play.</string>
     <string name="pro_fine_print">Bought with the Google account on this phone. A new phone or a reinstall gets Pro back automatically (or tap Restore purchase). Refunds go through Google Play.</string>
     <string name="auto_start">Start when the computer asks (USB)</string>

@@ -8,6 +8,6 @@
 		<category>Network</category>
 		<version>%%PKGVERSION%%</version>
 		<configurationfile>etph.xml</configurationfile>
-		<maintainer>support@errant.solutions</maintainer>
+		<maintainer>help@support.errant.solutions</maintainer>
 	</package>
 </pfsensepkgs>

@@ -4,7 +4,7 @@
 Fails when
   - the Play title is over 30 chars or differs from the app's name (strings.xml app_name),
     the short description is over 80, the full description over 4000 (Play's limits);
-  - the contact email isn't an @errant.solutions address or the privacy policy URL is missing;
+  - the contact email isn't an @errant.solutions or @support.errant.solutions address or the privacy policy URL is missing;
   - the applicationId differs from the package the Play workflows publish to;
   - store/data-safety.csv is malformed, or says "no data collected" while the release build
     has an analytics / crash-reporting / ads SDK, the advertising-ID permission, or a location
@@ -50,7 +50,7 @@ for heading in re.findall(r"^([A-Z][A-Z ]{3,})$", full, re.M):
           f"full description section {heading!r} is a known one")
 
 contact = dict(l.split("=", 1) for l in rd("store/contact.txt").splitlines() if l and not l.startswith("#"))
-check(contact.get("contactEmail", "").endswith("@errant.solutions"), f"contact email {contact.get('contactEmail')}")
+check(contact.get("contactEmail", "").endswith(("@errant.solutions", "@support.errant.solutions")), f"contact email {contact.get('contactEmail')}")
 check(contact.get("privacyPolicyUrl") == "https://errant.solutions/privacy.html", "privacy policy URL")
 check(contact.get("contactEmail", "") in full, "full description names the support address")
 

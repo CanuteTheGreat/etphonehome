@@ -503,8 +503,42 @@ if want performance; then
   # Shared runners are noisy (2026-10-26: p95 4 ms and a 23 MiB/s upload on a
   # runner running 45% slow, green the days before and after). One over-limit
   # measurement is re-taken once; a real regression repeats and still fails.
+  # The WiFi+TLS throughput is part of the gate, so it is re-measured on every
+  # attempt too (2026-11-29, run 1772: wifi_tls_up read once in the integrity
+  # section, 22.76 vs 29.0 limit, and the "re-measure" reused the same sample
+  # while only the USB figures were taken again; the same metric ranged 22-133
+  # MiB/s across nightlies on identical code).
   PERF_TRY=1
   while :; do
+  client perf-wifi wifi --host "$PHONE_IP" --port 9102 --token DeepTok --interface etph0
+  if wait_iface 20; then
+    WANT=$(D "curl -sS -m 20 http://$TARGET_IP:8080/big.sha256")
+    T0=$(now_ms)
+    GOT=$(sha_get "http://$TARGET_IP:8080/big.bin" 600)
+    T1=$(now_ms)
+    if [ "$WANT" = "$GOT" ]; then
+      PERF[wifi_tls_down_mibps]=$(python3 -c "print(round(256/(($T1-$T0)/1000),2))")
+      pass "WiFi+TLS: 256 MiB down intact at ${PERF[wifi_tls_down_mibps]} MiB/s"
+    else
+      fail "WiFi+TLS 256 MiB integrity"
+    fi
+    D '[ -f /tmp/up64.bin ] || head -c 67108864 /dev/urandom > /tmp/up64.bin'
+    UPWANT=$(D 'sha256sum /tmp/up64.bin | cut -d" " -f1')
+    T0=$(now_ms)
+    UPGOT=$(D "socat -t 120 -T 120 - TCP:$TARGET_IP:7002,shut-down </tmp/up64.bin")
+    T1=$(now_ms)
+    if [ "$UPWANT" = "$UPGOT" ]; then
+      PERF[wifi_tls_up_mibps]=$(python3 -c "print(round(64/(($T1-$T0)/1000),2))")
+      pass "WiFi+TLS: 64 MiB up intact at ${PERF[wifi_tls_up_mibps]} MiB/s"
+    else
+      fail "WiFi+TLS 64 MiB upload integrity"
+    fi
+  else
+    clog perf-wifi
+    fail "wifi tunnel for the performance suite"
+  fi
+  client_stop INT
+  wait_iface_gone 10
   client perf-usb usb --port 8891 --interface etph0
   if wait_iface 20; then
     WANT=$(D "curl -sS -m 20 http://$TARGET_IP:8080/big.sha256")

@@ -80,10 +80,10 @@ jobs:
         run: |
           command -v node || (sudo apt-get update -qq && sudo apt-get install -y -qq nodejs)
           dirname "$(command -v node)" >> "$GITHUB_PATH"
-      - name: Set up JDK 17
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '25'
           distribution: 'zulu'
       - name: Prefetch Gradle distribution (retrying)
         run: .forgejo/scripts/prefetch-gradle.sh

@@ -67,9 +67,14 @@ which Apple Silicon requires). macOS says it "cannot verify" the package:
   Privacy & Security > **Open Anyway**; or
 - Terminal: `sudo installer -pkg ~/Downloads/etph-macos-<version>.pkg -target /`
 
-When a Developer ID is added to the release signer, the same build script
-signs with it and notarizes (`APPLE_DEVELOPER_ID_APP`,
-`APPLE_DEVELOPER_ID_INSTALLER`, `NOTARIZE=1`).
+The pipeline is already wired for a Developer ID: the macOS CI job
+(`.github/workflows/desktop-native.yml`, step "Developer ID signing identity") imports the certificates from the
+secrets `APPLE_CERT_APP_P12_B64`, `APPLE_CERT_INSTALLER_P12_B64`, `APPLE_CERT_PASSWORD`, `APPLE_DEVELOPER_ID_APP`,
+`APPLE_DEVELOPER_ID_INSTALLER` (and notarizes with `APPLE_NOTARY_APPLE_ID` / `_TEAM_ID` / `_PASSWORD`), and
+`build-pkg.sh` then signs with the hardened runtime and notarizes. With none of them set it stays ad-hoc signed.
+The Windows MSI follows the same rule: `desktop/packaging/windows/sign-authenticode.sh` signs the executables and the
+MSI when `WIN_SIGN_PFX_B64` + `WIN_SIGN_PFX_PASSWORD` exist, and leaves them unsigned otherwise. Both certificates
+(Apple Developer Program, a Windows code-signing certificate) still have to be bought by the owner.
 
 Wi-Fi (ETPH Pro): `sudo etphonehome --config "/Library/Application Support/ETPH/config.toml" save-profile phone -t wifi --host 192.168.1.50 --token <token>`.
 CLI without the app: `sudo etphonehome usb` / `sudo etphonehome wifi --host ... --token ...`.

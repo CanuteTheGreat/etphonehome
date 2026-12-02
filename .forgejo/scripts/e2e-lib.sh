@@ -21,7 +21,7 @@
 #   e2e_up_desktop <bin dir>            (tools, shims, cut off from bridge)
 
 E2E_IMAGE=${E2E_IMAGE:-catthehacker/ubuntu:act-latest}
-E2E_JRE_IMAGE=${E2E_JRE_IMAGE:-eclipse-temurin:17-jre-jammy}
+E2E_JRE_IMAGE=${E2E_JRE_IMAGE:-eclipse-temurin:25-jre-jammy}
 : "${E2E_ID:?set E2E_ID first}"
 DESKTOP="$E2E_ID-desktop"
 PHONE="$E2E_ID-phone"

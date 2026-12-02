@@ -143,7 +143,7 @@ etphonehome/
 
 **For Android:**
 - Android Studio (latest)
-- JDK 17+
+- JDK 25 (the app and core compile to Java 17 bytecode, which Android runs)
 - Android SDK API 36 (minSdk 26)
 
 **For Desktop:**

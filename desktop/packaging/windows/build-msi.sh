@@ -39,7 +39,10 @@ python3 "$HERE/../make-icon.py" ico "$S/etph.ico"
 for f in etphonehome.exe etph-tray.exe etphonehome-gui.exe wintun.dll; do
   [ "$(head -c 2 "$S/$f")" = MZ ] || { echo "$f is not a PE file" >&2; exit 1; }
 done
+# Authenticode (no-op unless WIN_SIGN_PFX_B64/WIN_SIGN_PFX_PASSWORD are set; see sign-authenticode.sh)
+bash "$HERE/sign-authenticode.sh" "$S/etphonehome.exe" "$S/etph-tray.exe" "$S/etphonehome-gui.exe"
 wixl -a x64 -D Version="$VER" -D SourceDir="$S" -o "$OUT/etph-windows-$TAG.msi" "$HERE/etph.wxs"
+bash "$HERE/sign-authenticode.sh" "$OUT/etph-windows-$TAG.msi"
 # Portable zip: same files, for people who don't want an installer.
 (cd "$S" && zip -q "$OUT/etphonehome-windows-$TAG.zip" etphonehome.exe etph-tray.exe etphonehome-gui.exe wintun.dll wintun-LICENSE.txt LICENSE.txt README.txt)
 # Sanity: the MSI really carries the binaries, the DLL and the service.

@@ -111,7 +111,7 @@ ETPH has no self-updater. Android updates come from Google Play (or a manually i
 | S | Forged "release" on a mirror | M: signature check on a workstation (SECURITY.md); public GitHub mirror is a copy, not a root of trust. |
 | T | Compromised build or dependency | M: `cargo audit` and OSV-Scanner gates (`rust-ci.yml`, `android-ci.yml`, `osv-scanner.toml`), a dedicated signer runner for the APK and the OpenPGP key, SBOM per release, source-tree check that shipped files name only public hosts (`check-no-internal-hosts.py`). |
 | E | Signing key theft | The OpenPGP key and the Android keystore live in CI secrets only; `sign-sha256sums.sh` imports the key into a 0700 temp keyring and removes it. |
-| R | Unsigned platform installers | **R-7**: the release pipeline has no Authenticode step for the Windows MSI, and the macOS package is ad-hoc signed and not notarized (`desktop/packaging/macos/build-pkg.sh`, `docs/DESKTOP.md`). Integrity is the signed `SHA256SUMS` only. |
+| R | Unsigned platform installers | **R-7**: the Windows MSI has an optional Authenticode step (`sign-authenticode.sh`) but no certificate yet, and the macOS package is ad-hoc signed and not notarized (`desktop/packaging/macos/build-pkg.sh`, `docs/DESKTOP.md`). Integrity is the signed `SHA256SUMS` only. |
 | D | Release asset upload drops | M: upload retry loops in `release.yml`. |
 
 ### 3.6 B6 Rustinion integration

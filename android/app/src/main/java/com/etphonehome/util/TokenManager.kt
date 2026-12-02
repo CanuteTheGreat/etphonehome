@@ -1,7 +1,6 @@
 package com.etphonehome.util
 
 import android.content.Context
-import android.content.SharedPreferences
 import com.etphonehome.log.Log
 import java.security.SecureRandom
 
@@ -22,9 +21,12 @@ object TokenManager {
     private val CHARSET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
     private val secureRandom = SecureRandom()
 
-    private fun getPrefs(context: Context): SharedPreferences {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    }
+    /** Tokens are sealed with an Android-Keystore-backed AES-GCM key (TokenVault.kt) before they touch disk. */
+    private fun store(context: Context): TokenStore =
+        TokenStore(
+            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+            KeystoreTokenVault,
+        )
 
     /**
      * Generate a random token
@@ -38,41 +40,24 @@ object TokenManager {
     /**
      * Get or generate WiFi token
      */
-    fun getWifiToken(context: Context): String {
-        val prefs = getPrefs(context)
-        var token = prefs.getString(KEY_WIFI_TOKEN, null)
-
-        if (token == null) {
-            token = generateToken()
-            prefs.edit().putString(KEY_WIFI_TOKEN, token).apply()
-            Log.i(TAG, "Generated new WiFi token")
-        }
-
-        return token
-    }
+    @Synchronized
+    fun getWifiToken(context: Context): String =
+        store(context).getOrCreate(KEY_WIFI_TOKEN, ::generateToken)
 
     /**
      * Get or generate Bluetooth token
      */
-    fun getBluetoothToken(context: Context): String {
-        val prefs = getPrefs(context)
-        var token = prefs.getString(KEY_BLUETOOTH_TOKEN, null)
-
-        if (token == null) {
-            token = generateToken()
-            prefs.edit().putString(KEY_BLUETOOTH_TOKEN, token).apply()
-            Log.i(TAG, "Generated new Bluetooth token")
-        }
-
-        return token
-    }
+    @Synchronized
+    fun getBluetoothToken(context: Context): String =
+        store(context).getOrCreate(KEY_BLUETOOTH_TOKEN, ::generateToken)
 
     /**
      * Regenerate WiFi token
      */
+    @Synchronized
     fun regenerateWifiToken(context: Context): String {
         val token = generateToken()
-        getPrefs(context).edit().putString(KEY_WIFI_TOKEN, token).apply()
+        store(context).put(KEY_WIFI_TOKEN, token)
         Log.i(TAG, "Regenerated WiFi token")
         return token
     }
@@ -80,9 +65,10 @@ object TokenManager {
     /**
      * Regenerate Bluetooth token
      */
+    @Synchronized
     fun regenerateBluetoothToken(context: Context): String {
         val token = generateToken()
-        getPrefs(context).edit().putString(KEY_BLUETOOTH_TOKEN, token).apply()
+        store(context).put(KEY_BLUETOOTH_TOKEN, token)
         Log.i(TAG, "Regenerated Bluetooth token")
         return token
     }
@@ -141,7 +127,7 @@ object TokenManager {
      * Clear all stored tokens
      */
     fun clearTokens(context: Context) {
-        getPrefs(context).edit().clear().apply()
+        store(context).clear()
         Log.i(TAG, "Cleared all tokens")
     }
 

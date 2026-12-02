@@ -57,8 +57,10 @@ lipo -archs /usr/local/bin/etphonehome | tr ' ' '\n' | sort | tr '\n' ' ' | grep
   && pass "LSMinimumSystemVersion 15.0" || fail "LSMinimumSystemVersion: $(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' /Applications/ETPH.app/Contents/Info.plist)"
 vtool -show-build /usr/local/bin/etphonehome 2>/dev/null | grep -Eq 'minos 15\.0' \
   && pass "binary deployment target minos 15.0" || fail "minos: $(vtool -show-build /usr/local/bin/etphonehome 2>&1 | grep -i minos)"
-codesign -dv /Applications/ETPH.app 2>&1 | grep -q 'Signature=adhoc' \
-  && pass "menu-bar app ad-hoc signed (no Developer ID configured)" || fail "app signature: $(codesign -dv /Applications/ETPH.app 2>&1)"
+SIG=$(codesign -dv /Applications/ETPH.app 2>&1 || true)
+if echo "$SIG" | grep -q 'Signature=adhoc'; then pass "menu-bar app ad-hoc signed (no Developer ID configured)"
+elif echo "$SIG" | grep -q 'Authority=Developer ID Application'; then pass "menu-bar app signed with a Developer ID Application certificate"
+else fail "app signature: $SIG"; fi
 etphonehome --version | grep -q etphonehome && pass "CLI on PATH: $(etphonehome --version)" || fail "CLI"
 for _ in $(seq 1 30); do [ -S /var/run/etphonehome.sock ] && break; sleep 1; done
 sudo launchctl print system/solutions.errant.etph 2>/dev/null | grep -q 'state = running' \

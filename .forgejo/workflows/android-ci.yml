@@ -56,10 +56,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Set up JDK 17
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '25'
           distribution: 'zulu'
       - name: Prefetch Gradle distribution (retrying)
         run: .forgejo/scripts/prefetch-gradle.sh
@@ -94,10 +94,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Set up JDK 17
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '25'
           distribution: 'zulu'
       - name: Prefetch Gradle distribution (retrying)
         run: .forgejo/scripts/prefetch-gradle.sh
@@ -115,6 +115,9 @@ jobs:
           python3 ci/test_osv_gate.py
           python3 .forgejo/scripts/test_gen_sbom.py
           bash ci/osv-scan.sh
+      # Second, independent gate over the same lockfile(s): Trivy (GitHub Advisory DB + NVD), ci/trivy-scan.sh.
+      - name: Dependency vulnerability gate 2 (trivy)
+        run: bash ci/trivy-scan.sh
       # The scanned lockfile must be the real graph: regenerate it and fail on drift (see android/app/build.gradle).
       - name: Dependency lockfile up to date
         working-directory: android
@@ -161,10 +164,10 @@ jobs:
         run: |
           command -v node || (sudo apt-get update -qq && sudo apt-get install -y -qq nodejs)
           dirname "$(command -v node)" >> "$GITHUB_PATH"
-      - name: Set up JDK 17
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '25'
           distribution: 'zulu'
       - name: Prefetch Gradle distribution (retrying)
         run: .forgejo/scripts/prefetch-gradle.sh
@@ -214,10 +217,10 @@ jobs:
         run: |
           command -v node || (sudo apt-get update -qq && sudo apt-get install -y -qq nodejs)
           dirname "$(command -v node)" >> "$GITHUB_PATH"
-      - name: Set up JDK 17
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '25'
           distribution: 'zulu'
       - name: Prefetch Gradle distribution (retrying)
         run: .forgejo/scripts/prefetch-gradle.sh
@@ -253,7 +256,7 @@ jobs:
             # `timeout 11m` per invocation: normal build is ~3 min; on 2026-10-30 two runs
             # (538, 533) sat silent until the 30-min job kill on a loaded host and lost
             # their whole log. A hang now fails fast with the gradle output, then retries.
-            timeout 11m ./gradlew --max-workers=2 assembleRelease && \
+            timeout 11m ./gradlew --max-workers=2 -PunsignedRelease=true assembleRelease && \
               timeout 11m ./gradlew --max-workers=2 -PbillingTestHooks=true assembleDebug && break
             if [ "$attempt" -eq 3 ]; then
               echo "gradlew assemble failed after 3 attempts"

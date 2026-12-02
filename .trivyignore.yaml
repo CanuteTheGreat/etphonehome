@@ -1,0 +1,8 @@
+# Trivy ignore list for ci/trivy-scan.sh (second dependency vulnerability gate, next to osv-scanner.toml).
+# Every entry needs a statement (why it is not exploitable here / not fixable yet, and the fix plan) and an
+# expired_at date: Trivy stops honouring it after that date, which turns CI red again.
+# vulnerabilities:
+#   - id: CVE-0000-0000
+#     statement: "reason"
+#     expired_at: 2027-01-31
+vulnerabilities: []

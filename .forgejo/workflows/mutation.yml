@@ -142,11 +142,11 @@ jobs:
           restore-keys: mutation-baseline-kotlin-
       - name: Full or incremental?
         run: python3 .forgejo/scripts/mutation-incremental.py plan --id kotlin --kind pit --full-dow 5 --mode "${{ github.event.inputs.mode }}" -- android/core/src/main
-      - name: Set up JDK 17
+      - name: Set up JDK 25
         if: env.MUT_MODE != 'skip'
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
+          java-version: '25'
           distribution: 'zulu'
       - name: Mutate the core modules
         if: env.MUT_MODE != 'skip'

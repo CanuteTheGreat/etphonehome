@@ -46,7 +46,9 @@ jobs:
       - name: Prefetch Gradle distribution (retrying)
         run: .forgejo/scripts/prefetch-gradle.sh
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Ensure Node.js is present (self-heal)
         run: command -v node || (sudo apt-get update -qq && sudo apt-get install -y -qq nodejs)
       - name: Build
@@ -74,7 +76,9 @@ jobs:
         with:
           targets: x86_64-pc-windows-gnu
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Tools
         run: |
           sudo apt-get update -qq

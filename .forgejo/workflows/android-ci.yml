@@ -68,7 +68,9 @@ jobs:
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
-          curl -fsS -m 5 http://10.1.10.103:8088/ci/env.sh -o /tmp/rw-cache-env.sh && RW_CACHE_WANT=gradle RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/env.sh' -o /tmp/rw-cache-env.sh; then
+            RW_CACHE_PIN='${{ vars.RW_CACHE_PIN }}' RW_CACHE_HUB_HTTPS='${{ vars.RW_CACHE_HUB_HTTPS }}' RW_CACHE_WANT=gradle RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          else echo "rw-build-cache: env.sh not fetched (unverified), building uncached"; fi
       - name: Run lint
         working-directory: android
         run: |
@@ -106,7 +108,9 @@ jobs:
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
-          curl -fsS -m 5 http://10.1.10.103:8088/ci/env.sh -o /tmp/rw-cache-env.sh && RW_CACHE_WANT=gradle RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/env.sh' -o /tmp/rw-cache-env.sh; then
+            RW_CACHE_PIN='${{ vars.RW_CACHE_PIN }}' RW_CACHE_HUB_HTTPS='${{ vars.RW_CACHE_HUB_HTTPS }}' RW_CACHE_WANT=gradle RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          else echo "rw-build-cache: env.sh not fetched (unverified), building uncached"; fi
       # Dependency vulnerability gate: OSV-Scanner (pinned image, free api.osv.dev) over the committed
       # android/app/gradle.lockfile (release runtime classpath, incl. the core module's dependencies);
       # fails on High/Critical/unrated findings not documented in osv-scanner.toml. Rust deps: cargo audit (rust-ci.yml).
@@ -159,7 +163,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Keep Node.js on PATH for JS-action steps
         run: |
           command -v node || (sudo apt-get update -qq && sudo apt-get install -y -qq nodejs)
@@ -212,7 +218,9 @@ jobs:
       # on ba6a10a: a later step rewrites the PATH used for JS actions and
       # drops node. Pin the container's node directory first.
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Keep Node.js on PATH for JS-action steps
         run: |
           command -v node || (sudo apt-get update -qq && sudo apt-get install -y -qq nodejs)
@@ -229,7 +237,9 @@ jobs:
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
-          curl -fsS -m 5 http://10.1.10.103:8088/ci/env.sh -o /tmp/rw-cache-env.sh && RW_CACHE_WANT=gradle RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/env.sh' -o /tmp/rw-cache-env.sh; then
+            RW_CACHE_PIN='${{ vars.RW_CACHE_PIN }}' RW_CACHE_HUB_HTTPS='${{ vars.RW_CACHE_HUB_HTTPS }}' RW_CACHE_WANT=gradle RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          else echo "rw-build-cache: env.sh not fetched (unverified), building uncached"; fi
       - name: Cross-build the root-mode helper (tun-pipe) for the four Android ABIs
         run: |
           export ANDROID_HOME="$HOME/android-sdk"

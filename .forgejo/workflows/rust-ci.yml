@@ -63,7 +63,9 @@ jobs:
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
-          curl -fsS -m 5 http://10.1.10.103:8088/ci/env.sh -o /tmp/rw-cache-env.sh && RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/env.sh' -o /tmp/rw-cache-env.sh; then
+            RW_CACHE_PIN='${{ vars.RW_CACHE_PIN }}' RW_CACHE_HUB_HTTPS='${{ vars.RW_CACHE_HUB_HTTPS }}' RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          else echo "rw-build-cache: env.sh not fetched (unverified), building uncached"; fi
       - name: Check formatting
         working-directory: desktop
         run: cargo fmt --all -- --check
@@ -80,7 +82,9 @@ jobs:
         with:
           components: clippy
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -108,7 +112,9 @@ jobs:
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
-          curl -fsS -m 5 http://10.1.10.103:8088/ci/env.sh -o /tmp/rw-cache-env.sh && RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/env.sh' -o /tmp/rw-cache-env.sh; then
+            RW_CACHE_PIN='${{ vars.RW_CACHE_PIN }}' RW_CACHE_HUB_HTTPS='${{ vars.RW_CACHE_HUB_HTTPS }}' RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          else echo "rw-build-cache: env.sh not fetched (unverified), building uncached"; fi
       - name: Run clippy
         working-directory: desktop
         run: cargo clippy --all-targets --all-features -- -D warnings
@@ -123,7 +129,9 @@ jobs:
       - name: Install Rust
         uses: https://github.com/dtolnay/rust-toolchain@stable
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -131,7 +139,9 @@ jobs:
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
-          curl -fsS -m 5 http://10.1.10.103:8088/ci/env.sh -o /tmp/rw-cache-env.sh && RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/env.sh' -o /tmp/rw-cache-env.sh; then
+            RW_CACHE_PIN='${{ vars.RW_CACHE_PIN }}' RW_CACHE_HUB_HTTPS='${{ vars.RW_CACHE_HUB_HTTPS }}' RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          else echo "rw-build-cache: env.sh not fetched (unverified), building uncached"; fi
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
       - name: Generate Cargo.lock
@@ -154,7 +164,9 @@ jobs:
       - name: Install Rust
         uses: https://github.com/dtolnay/rust-toolchain@stable
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -182,7 +194,9 @@ jobs:
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
-          curl -fsS -m 5 http://10.1.10.103:8088/ci/env.sh -o /tmp/rw-cache-env.sh && RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/env.sh' -o /tmp/rw-cache-env.sh; then
+            RW_CACHE_PIN='${{ vars.RW_CACHE_PIN }}' RW_CACHE_HUB_HTTPS='${{ vars.RW_CACHE_HUB_HTTPS }}' RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          else echo "rw-build-cache: env.sh not fetched (unverified), building uncached"; fi
       - name: Run tests
         working-directory: desktop
         # --no-fail-fast so one failing crate can't hide the others' results.
@@ -218,7 +232,9 @@ jobs:
       - name: Prefetch Gradle distribution (retrying)
         run: .forgejo/scripts/prefetch-gradle.sh
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -241,7 +257,9 @@ jobs:
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
-          curl -fsS -m 5 http://10.1.10.103:8088/ci/env.sh -o /tmp/rw-cache-env.sh && RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/env.sh' -o /tmp/rw-cache-env.sh; then
+            RW_CACHE_PIN='${{ vars.RW_CACHE_PIN }}' RW_CACHE_HUB_HTTPS='${{ vars.RW_CACHE_HUB_HTTPS }}' RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          else echo "rw-build-cache: env.sh not fetched (unverified), building uncached"; fi
       - name: Build client (exactly as released) and privileged tests
         run: |
           bash .forgejo/scripts/build-linux-release.sh etphonehome-linux etphonehome
@@ -275,7 +293,9 @@ jobs:
       - name: Install Rust
         uses: https://github.com/dtolnay/rust-toolchain@stable
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -320,7 +340,9 @@ jobs:
       - name: Install Rust
         uses: https://github.com/dtolnay/rust-toolchain@stable
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -393,7 +415,9 @@ jobs:
             echo "apt attempt $i failed; retrying"; sleep $((i*15))
           done
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Ensure Node.js is present (self-heal)
         run: command -v node || sudo apt-get install -y nodejs
       - name: Compute cache key
@@ -412,7 +436,9 @@ jobs:
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
-          curl -fsS -m 5 http://10.1.10.103:8088/ci/env.sh -o /tmp/rw-cache-env.sh && RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/env.sh' -o /tmp/rw-cache-env.sh; then
+            RW_CACHE_PIN='${{ vars.RW_CACHE_PIN }}' RW_CACHE_HUB_HTTPS='${{ vars.RW_CACHE_HUB_HTTPS }}' RW_CACHE_WANT=rust RW_CACHE_EXPORT=1 . /tmp/rw-cache-env.sh || true
+          else echo "rw-build-cache: env.sh not fetched (unverified), building uncached"; fi
       - name: Build release
         working-directory: desktop
         run: |
@@ -452,7 +478,9 @@ jobs:
             echo "apt attempt $i failed; retrying"; sleep $((i*15))
           done
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Ensure Node.js is present (self-heal)
         run: command -v node || sudo apt-get install -y nodejs
       - name: Build + clippy (x86_64-pc-windows-gnu)
@@ -480,7 +508,9 @@ jobs:
       - name: Install Rust
         uses: https://github.com/dtolnay/rust-toolchain@stable
       - name: Ubuntu mirror failover (build-cache hub)
-        run: curl -fsS -m 5 http://10.1.10.103:8088/ci/apt-mirror.sh | sh || true
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
       - name: Install dependencies
         run: |
           sudo apt-get update

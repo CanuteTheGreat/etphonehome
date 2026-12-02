@@ -41,7 +41,12 @@ rm -rf "$OUT/src"
 git -C "$ROOT" worktree add --detach "$OUT/src" "$TAG" >/dev/null
 cp "$OUT/src/desktop/config.example.toml" "$OUT/config.example.toml"
 if [ -d "$OUT/src/android/core/standin" ]; then
-  (cd "$OUT/src/android/core" && ../gradlew --no-daemon --max-workers=2 -q installDist)
+  # A published tag's own build wants a JDK 17 toolchain and a Kotlin that cannot parse JDK 25's version string
+  # (runs 1819/1820: "Cannot find a Java installation ... languageVersion=17"), so run it on JDK 17, not on the
+  # JDK 25 the current tree builds with.
+  J17=""
+  for d in /usr/lib/jvm/java-17-openjdk-* /usr/lib/jvm/temurin-17* /usr/lib/jvm/zulu17*; do [ -x "$d/bin/java" ] && J17="$d" && break; done
+  (cd "$OUT/src/android/core" && JAVA_HOME="${J17:-$JAVA_HOME}" ../gradlew --no-daemon --max-workers=2 -q installDist)
   cp -r "$OUT/src/android/core/standin/build/install/standin" "$OUT/standin"
 else
   echo "release $TAG has no phone core stand-in: phone-side upgrade checks need one" >&2

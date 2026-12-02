@@ -60,7 +60,7 @@ jobs:
         run: |
           sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20 update || true
           for attempt in 1 2 3 4; do
-            sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20 install -y build-essential libdbus-1-dev pkg-config python3 && break
+            sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20 install -y build-essential libdbus-1-dev pkg-config python3 openjdk-17-jdk-headless && break
             [ "$attempt" = 4 ] && exit 1
             sleep $((attempt * 20)); sudo apt-get -o Acquire::Retries=5 update || true
           done

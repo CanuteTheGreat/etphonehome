@@ -207,7 +207,10 @@ EOF
   # Tools and CA certificates, from whichever package manager the distro has.
   # (No libdbus: the client links it statically since build-linux-release.sh.)
   if ! docker exec "$DESKTOP" sh -c 'command -v ping && command -v ip && command -v tc && command -v ss && command -v socat && command -v curl && command -v getent && command -v python3 && command -v pgrep && [ -e /etc/ssl/certs/ca-certificates.crt -o -e /etc/pki/tls/certs/ca-bundle.crt -o -e /etc/ssl/ca-bundle.pem ]' >/dev/null 2>&1; then
-    docker exec "$DESKTOP" sh -c '
+    # Mirrors flake (run 1824: tumbleweed repodata "not found on medium"): retry the whole install, never the assertions.
+    local _try _ok=0
+    for _try in 1 2 3 4; do
+    if docker exec "$DESKTOP" sh -c '
       if command -v apt-get >/dev/null; then
         PKGS="iproute2 iputils-ping procps socat curl python3 ca-certificates"
         if ! { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $PKGS >/dev/null; }; then
@@ -227,7 +230,10 @@ EOF
         zypper -n -q install iproute2 iputils procps socat curl python3 ca-certificates ca-certificates-mozilla >/dev/null
       else
         echo "no known package manager" >&2; exit 1
-      fi' || { echo "installing the test tools failed in $DESKTOP" >&2; return 1; }
+      fi'; then _ok=1; break; fi
+    echo "installing the test tools failed in $DESKTOP (attempt $_try/4), retrying" >&2; sleep $((_try * 15))
+    done
+    [ "$_ok" = 1 ] || { echo "installing the test tools failed in $DESKTOP" >&2; return 1; }
   fi
   docker network connect "$NET" "$DESKTOP"
   docker network disconnect bridge "$DESKTOP"

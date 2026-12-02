@@ -179,7 +179,7 @@ tasks.register('checkReleaseSigning') {
         if (!ok) {
             throw new GradleException('Release build refused: no android/keystore.properties and no -PunsignedRelease=true. ' +
                 'Release builds are never signed with the debug key. Add keystore.properties, or pass -PunsignedRelease=true ' +
-                'and sign afterwards (.forgejo/scripts/sign-apk.sh, or ci-debug-sign.sh for CI-only test installs).')
+                'and sign the result afterwards with apksigner (CI-only test installs use the CI debug-sign script).')
         }
     }
 }

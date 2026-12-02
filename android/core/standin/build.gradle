@@ -5,7 +5,11 @@ plugins {
 
 kotlin {
     jvmToolchain(25)
+    // Built with JDK 25 but emitted as Java 17 bytecode: the Windows/macOS e2e runners run the stand-in on an older JRE.
+    compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 }
 }
+
+tasks.withType(JavaCompile).configureEach { options.release = 17 }
 
 dependencies {
     implementation rootProject

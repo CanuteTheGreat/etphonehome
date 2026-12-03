@@ -210,7 +210,7 @@ EOF
     # Mirrors flake (run 1824: tumbleweed repodata "not found on medium"): retry the whole install, never the assertions.
     local _try _ok=0
     for _try in 1 2 3 4; do
-    if docker exec "$DESKTOP" sh -c '
+    if docker exec -e TRY="$_try" "$DESKTOP" sh -c '
       if command -v apt-get >/dev/null; then
         PKGS="iproute2 iputils-ping procps socat curl python3 ca-certificates"
         if ! { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq $PKGS >/dev/null; }; then
@@ -227,6 +227,14 @@ EOF
       elif command -v pacman >/dev/null; then
         pacman -Sy --noconfirm --needed iproute2 iputils procps-ng socat curl python ca-certificates >/dev/null
       elif command -v zypper >/dev/null; then
+        # Tumbleweed mirrors are often mid-sync (repomd lists files the mirror lacks):
+        # drop cached metadata, force-refresh, and from attempt 3 on pin a different mirror.
+        zypper -n clean -a >/dev/null 2>&1 || true
+        if [ "$TRY" -ge 3 ] && [ -d /etc/zypp/repos.d ]; then
+          M=https://ftp.gwdg.de/pub/opensuse; [ "$TRY" -ge 4 ] && M=https://mirror.us.leaseweb.net/opensuse
+          sed -i "s#^baseurl=https\?://download.opensuse.org#baseurl=$M#" /etc/zypp/repos.d/*.repo 2>/dev/null || true
+        fi
+        zypper -n -q refresh -f >/dev/null 2>&1 || true
         zypper -n -q install iproute2 iputils procps socat curl python3 ca-certificates ca-certificates-mozilla >/dev/null
       else
         echo "no known package manager" >&2; exit 1

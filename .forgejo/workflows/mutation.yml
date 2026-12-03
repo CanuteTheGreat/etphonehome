@@ -43,7 +43,7 @@ jobs:
     name: cargo-mutants (desktop core)
     # shared mutation/chaos lane (x86 slots on rw-man-01..05 since 2026-10-18,
     # ctg-infrastructure ci-runners/README.md); jobs that must stay on colo set CI_COLO_ONLY=1.
-    runs-on: colo-x86_64
+    runs-on: mutation-x86_64
     timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
@@ -126,7 +126,7 @@ jobs:
     name: PIT (phone core)
     # shared mutation/chaos lane (x86 slots on rw-man-01..05 since 2026-10-18,
     # ctg-infrastructure ci-runners/README.md); jobs that must stay on colo set CI_COLO_ONLY=1.
-    runs-on: colo-x86_64
+    runs-on: mutation-x86_64
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4

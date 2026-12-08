@@ -11,7 +11,7 @@ OUT=$(mktemp -d); mkdir -p "$EVD"
 P=0; F=0
 pass() { echo "PASS $*"; P=$((P+1)); }
 fail() { echo "FAIL $*"; F=$((F+1)); }
-. /home/canutethegreat/.hermes/skills/personal-infra-ops/etphonehome-real-device-qa/scripts/etph-phone-lib.sh
+. /home/canutethegreat/.ctg/skills-legacy/personal-infra-ops/etphonehome-real-device-qa/scripts/etph-phone-lib.sh
 KEY=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["key"])' "$KEYJSON")
 PID=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["purchase_id"])' "$KEYJSON")
 night() { adb shell cmd uimode night "$1" >/dev/null; sleep 1; }

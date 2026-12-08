@@ -9,7 +9,7 @@ PKG=solutions.errant.etph
 OUT=$(mktemp -d); mkdir -p "$EVD"; P=0; F=0
 pass() { echo "PASS $*"; P=$((P+1)); }
 fail() { echo "FAIL $*"; F=$((F+1)); }
-. /home/canutethegreat/.hermes/skills/personal-infra-ops/etphonehome-real-device-qa/scripts/etph-phone-lib.sh
+. /home/canutethegreat/.ctg/skills-legacy/personal-infra-ops/etphonehome-real-device-qa/scripts/etph-phone-lib.sh
 main_pro() { launch; dump; grep -q "ETPH Pro (license key)" "$OUT/ui.xml"; }
 link() { adb shell am start -a android.intent.action.VIEW -d "etph://activate?key=$1" $PKG >/dev/null 2>&1; sleep 2; dump; }
 if [ "$PH" = A ]; then

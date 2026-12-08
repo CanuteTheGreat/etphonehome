@@ -72,7 +72,7 @@ def main():
     ap.add_argument("--whsec", required=True)
     ap.add_argument("--email", required=True)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--inbox", default=os.path.expanduser("~/.hermes/scripts/agent-inbox.sh"))
+    ap.add_argument("--inbox", default=os.path.expanduser("~/.ctg/scripts/agent-inbox.sh"))
     ap.add_argument("--refund-pi")
     ap.add_argument("--refund-id")
     a = ap.parse_args()

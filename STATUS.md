@@ -42,5 +42,5 @@ against code, CI logs and the phone before changing a row.
 
 - CI: `Rust CI` (fmt, clippy, audit, tests, e2e, builds) and
   `Android CI` (lint, app + core unit tests, debug/release APK).
-- Real device: `~/.hermes/state/qa-findings/etphonehome.md` (QA ledger) and
+- Real device: `~/.ctg/state/qa-findings/etphonehome.md` (QA ledger) and
   the etphonehome-real-device-qa procedure.

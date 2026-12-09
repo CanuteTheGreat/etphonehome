@@ -101,6 +101,7 @@ class PlayBillingGatewayTest {
         val acknowledged = mutableListOf<String>()
         var productQueries = 0
         var sheetsOpened = 0
+        var callbackTwice = false
         private var ready = false
 
         private fun result(code: Int) = BillingResult.newBuilder().setResponseCode(code).build()
@@ -123,6 +124,7 @@ class PlayBillingGatewayTest {
         }
         override fun queryPurchasesAsync(params: QueryPurchasesParams, listener: PurchasesResponseListener) {
             listener.onQueryPurchasesResponse(result(BillingResponseCode.OK), owned)
+            if (callbackTwice) listener.onQueryPurchasesResponse(result(BillingResponseCode.OK), owned)
         }
         override fun acknowledgePurchase(params: AcknowledgePurchaseParams, listener: AcknowledgePurchaseResponseListener) {
             acknowledged += params.purchaseToken
@@ -203,6 +205,13 @@ class PlayBillingGatewayTest {
         val g = gateway()
         assertEquals(BillingResponseCode.ITEM_UNAVAILABLE, g.launch(activity()).responseCode)
         assertEquals(0, play.sheetsOpened)
+    }
+
+    @Test
+    fun aSecondCallbackFromPlayDoesNotCrashTheApp() = runBlocking {
+        // vitals ce069990: IllegalStateException in onQueryPurchasesResponse on Play's thread
+        val g = gateway { callbackTwice = true }
+        assertTrue(g.queryPurchases() is com.etphonehome.pro.PurchaseQuery.Ok)
     }
 
     @Test

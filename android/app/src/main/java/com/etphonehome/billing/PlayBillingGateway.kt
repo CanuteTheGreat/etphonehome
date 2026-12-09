@@ -18,6 +18,7 @@ import com.android.billingclient.api.QueryPurchasesParams
 import com.etphonehome.pro.BillingGateway
 import com.etphonehome.pro.PlayPurchase
 import com.etphonehome.pro.PurchaseQuery
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,6 +29,15 @@ import kotlin.coroutines.resume
  * every decision is made by [com.etphonehome.pro.EntitlementEngine] in the core, which is tested
  * on the JVM with a fake gateway; this class only translates Play's types to plain data.
  */
+/** Play may call a listener twice (auto-reconnect) or after cancel; a second resume must never throw on Play's thread. */
+internal fun <T> CancellableContinuation<T>.resumeOnce(v: T) {
+    try {
+        if (isActive) resume(v)
+    } catch (e: IllegalStateException) {
+        // already resumed by a concurrent callback
+    }
+}
+
 class PlayBillingGateway internal constructor(
     private val productId: String,
     makeClient: (PurchasesUpdatedListener) -> BillingClient,
@@ -65,7 +75,7 @@ class PlayBillingGateway internal constructor(
         val r = suspendCancellableCoroutine { cont ->
             client.startConnection(object : BillingClientStateListener {
                 override fun onBillingSetupFinished(result: BillingResult) {
-                    if (cont.isActive) cont.resume(result)
+                    cont.resumeOnce(result)
                 }
 
                 override fun onBillingServiceDisconnected() {
@@ -84,12 +94,17 @@ class PlayBillingGateway internal constructor(
         return suspendCancellableCoroutine { cont ->
             val params = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()
             client.queryPurchasesAsync(params) { result, purchases ->
-                val answer = if (result.responseCode == BillingResponseCode.OK) {
-                    PurchaseQuery.Ok(purchases.map { PlayPurchase(it.originalJson, it.signature) })
-                } else {
-                    failed(normalize(result))
+                val answer = try {
+                    if (result.responseCode == BillingResponseCode.OK) {
+                        PurchaseQuery.Ok(purchases.map { PlayPurchase(it.originalJson, it.signature) })
+                    } else {
+                        failed(normalize(result))
+                    }
+                } catch (e: RuntimeException) {
+                    // Runs on Play's thread: anything thrown here kills the app (vitals ce069990).
+                    PurchaseQuery.Failed("Google Play sent an unreadable answer", unavailable = false)
                 }
-                if (cont.isActive) cont.resume(answer)
+                cont.resumeOnce(answer)
             }
         }
     }
@@ -98,7 +113,7 @@ class PlayBillingGateway internal constructor(
         if (connect().responseCode != BillingResponseCode.OK) return false
         return suspendCancellableCoroutine { cont ->
             client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(purchaseToken).build()) { r ->
-                if (cont.isActive) cont.resume(r.responseCode == BillingResponseCode.OK)
+                cont.resumeOnce(r.responseCode == BillingResponseCode.OK)
             }
         }
     }
@@ -132,7 +147,7 @@ class PlayBillingGateway internal constructor(
                 } else {
                     Product.Unavailable(describe(normalize(result)))
                 }
-                if (cont.isActive) cont.resume(answer)
+                cont.resumeOnce(answer)
             }
         }
     }

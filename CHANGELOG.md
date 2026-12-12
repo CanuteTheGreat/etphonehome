@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-11
+
+### Added
+- **Root mode IPv6 (experimental, rooted phones):** the kernel-NAT path now forwards the desktop's IPv6 too (NAT66 on a private /64, MSS clamped both ways); without it IPv6 is answered with a clean no-route so connections fall back to IPv4 at once. The Connected details show which path is in use (kernel NAT, or the userspace relay and why).
+
+### Fixed
+- **Crash in Google Play billing:** a repeated or malformed purchase-list callback from Play could crash the app (`IllegalStateException` in `queryPurchases`); callbacks no longer throw.
+- Root mode on Android 8 (API 26): `/dev/tun` handling and the policy rule that lets replies reach the tunnel.
+
+### Changed
+- **Hardening:** pairing tokens are sealed with an Android-Keystore AES-GCM key (old plaintext tokens migrate on first read, pairings keep working); release builds are shrunk (R8) and never signed with a debug key; updated Kotlin/AGP/Gradle toolchain.
+- Contact addresses are now help@, security@ and privacy@ support.errant.solutions.
+
 ## [0.9.6] - 2026-11-25
 
 ### Changed

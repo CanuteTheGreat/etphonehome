@@ -219,6 +219,11 @@ pub fn expected_pubkey(token: &str) -> [u8; 32] {
         .expect("Ed25519 public key is always 32 bytes")
 }
 
+// rustls 0.23.49+ marks the ring provider deprecated ("no post-quantum algorithms"). We keep ring
+// on purpose (no aws-lc-rs, see desktop/Cargo.toml) and the session is certificate-pinned, so the
+// warning is silenced here only; without it a fresh dependency resolution (no Cargo.lock) turned
+// `cargo clippy -D warnings` red on the 0.9.7 release commit.
+#[allow(deprecated)]
 fn provider() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.8] - 2026-12-12
+
+### Fixed
+- Release build: 0.9.7's macOS package could not be built because a newer rustls marks its ring crypto provider deprecated (the Clippy gate failed); 0.9.8 is 0.9.7 with that fixed, so every platform's package ships. No behavior change.
+
 ## [0.9.7] - 2026-12-11
 
 ### Added

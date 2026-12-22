@@ -13,7 +13,9 @@
 # env:   CAPACITY_MAX_WAIT  seconds to wait before giving up (default 1500)
 #        CAPACITY_STABLE    consecutive good samples required (default 3, 20 s apart)
 #        CAPACITY_SKIP=1    do not wait (local runs)
-# Pass = 1-minute AND 5-minute load average leave `need` cores free. Exit 1 with a clear "host starved"
+# Pass = the 1-minute load average leaves `need` cores free for CAPACITY_STABLE samples in a row (about a
+# minute), where need is capped at half the cores this container sees (run 55226: a 4-core container could
+# never have "4 free"). The 5-minute average is not used: it still carries this job's own Gradle build. Exit 1 with a clear "host starved"
 # message if the headroom never comes (a starved host is reported as such, not as a product failure).
 set -u
 NEED=${1:-4}
@@ -21,12 +23,13 @@ MAX=${CAPACITY_MAX_WAIT:-1500}
 STABLE=${CAPACITY_STABLE:-3}
 [ "${CAPACITY_SKIP:-0}" = 1 ] && exit 0
 CORES=$(nproc)
+[ "$NEED" -gt $((CORES / 2)) ] && NEED=$((CORES / 2))
+[ "$NEED" -lt 1 ] && NEED=1
 start=$(date +%s)
 good=0
 while :; do
   read -r l1 l5 _ </proc/loadavg
-  # free cores = nproc - load, using the larger of the 1 and 5 minute averages (a 1-minute dip is not capacity)
-  ok=$(awk -v c="$CORES" -v a="$l1" -v b="$l5" -v n="$NEED" 'BEGIN{m=(a>b)?a:b; print ((c-m)>=n)?1:0}')
+  ok=$(awk -v c="$CORES" -v a="$l1" -v n="$NEED" 'BEGIN{print ((c-a)>=n)?1:0}')
   if [ "$ok" = 1 ]; then
     good=$((good + 1))
     [ "$good" -ge "$STABLE" ] && { echo "capacity: $CORES cores, load $l1/$l5, $NEED free: go (waited $(( $(date +%s) - start ))s)"; exit 0; }

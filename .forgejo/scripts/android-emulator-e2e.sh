@@ -183,14 +183,20 @@ done
 
 # --- UI helpers -----------------------------------------------------------------
 dump() {
-  local i
-  for i in 1 2 3; do
-    adb exec-out uiautomator dump /dev/tty 2>/dev/null | sed 's/UI hierchary dumped to.*//' >"$LOG/ui.xml"
+  local i err
+  for i in 1 2 3 4 5; do
+    err=$(adb exec-out uiautomator dump /dev/tty 2>&1 >"$LOG/ui.raw"; true)
+    sed 's/UI hierchary dumped to.*//' "$LOG/ui.raw" >"$LOG/ui.xml"
     # A system dialog over the app ("isn't responding", etc.): clear it.
     if grep -q "package=\"$PKG\"" "$LOG/ui.xml"; then return 0; fi
+    # Empty dump (run 1904, API 34: ~25 min of empty dumps on a loaded host, same code was green
+    # in run 1900): a stale uiautomator holding the accessibility connection or a busy
+    # system_server. Say why, kill any stale instance, back off, relaunch.
+    echo "dump: no app tree (attempt $i): $(head -c 160 "$LOG/ui.raw" | tr '\n' ' ')${err:+ | $err}"
+    adb shell 'pkill -f uiautomator 2>/dev/null; killall uiautomator 2>/dev/null' >/dev/null 2>&1 || true
     settle
     adb shell am start -n "$ACT" >/dev/null 2>&1
-    sleep 2
+    sleep $((i * 3))
   done
 }
 ui() { # id -> "x y|text"

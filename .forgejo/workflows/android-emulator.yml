@@ -13,6 +13,7 @@ on:
     paths:
       - 'android/**'
       - '.forgejo/scripts/android-emulator-e2e.sh'
+      - '.forgejo/scripts/wait-for-capacity.sh'
       - '.forgejo/scripts/setup-android-sdk.sh'
       - '.forgejo/workflows/android-emulator.yml'
   # Weekly safety net only: this suite uses the REAL internet (external, no change signal). Own-input changes run it on push.

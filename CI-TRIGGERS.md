@@ -14,7 +14,7 @@ CI work runs **when its inputs change**, not on a clock (owner principle 2026-11
 | workflow file | name | triggers |
 |---|---|---|
 | `android-ci.yml` | Android CI | push main (all paths); pull_request |
-| `android-emulator.yml` | Android emulator (real app, real internet) | push main (paths: 4 filters); cron 7 23 * * 1 (safety net, see comment in file); dispatch |
+| `android-emulator.yml` | Android emulator (real app, real internet) | push main (paths: 5 filters); cron 7 23 * * 1 (safety net, see comment in file); dispatch |
 | `claims.yml` | Claims ledger | push main (all paths); pull_request |
 | `desktop-os.yml` | Desktop FreeBSD | push main (paths: 9 filters); dispatch |
 | `desktop-windows.yml` | Desktop Windows (native e2e) | push main tags (paths: 5 filters); dispatch |

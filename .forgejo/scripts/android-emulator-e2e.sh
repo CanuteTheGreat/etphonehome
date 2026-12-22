@@ -72,6 +72,9 @@ cleanup() {
 trap cleanup EXIT
 
 # --- emulator -----------------------------------------------------------------
+# Do not boot a guest on a starved host (run 54994: rw-man-06 at load 18-20 on 8 cores, API 34 boot 305 s
+# instead of ~95 s, empty UI trees, 12 failures). Waits for free cores; fails as "host starved" if none come.
+"$HERE/wait-for-capacity.sh" 4 || { echo "FAIL: [API $API] host starved: no free CPU for the emulator"; exit 1; }
 IMG="system-images;android-$API;$IMGTAG;x86_64"
 yes | sdkmanager --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
 sdkmanager --sdk_root="$SDK" "emulator" "platform-tools" "$IMG" >/dev/null || { echo "sdkmanager failed"; exit 1; }

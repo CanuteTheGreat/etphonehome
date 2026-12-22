@@ -30,7 +30,7 @@ jobs:
   emulator:
     name: Real app on emulators (API 26 + 34 + 36)
     runs-on: kvm-x86_64
-    timeout-minutes: 120
+    timeout-minutes: 180  # ~50 min on a quiet host; up to 25 min per API level is spent waiting for free cores (wait-for-capacity.sh)
     steps:
       - uses: actions/checkout@v4
       - name: Ubuntu mirror failover (build-cache hub)

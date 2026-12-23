@@ -38,6 +38,11 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
 
+# Least privilege: this workflow only reads the repository; anything it
+# publishes uses its own named secret.
+permissions:
+  contents: read
+
 jobs:
   rust:
     name: cargo-mutants (desktop core)

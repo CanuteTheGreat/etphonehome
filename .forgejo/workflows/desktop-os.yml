@@ -35,6 +35,11 @@ concurrency:
   group: desktop-os-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege: this workflow only reads the repository; anything it
+# publishes uses its own named secret.
+permissions:
+  contents: read
+
 jobs:
   freebsd:
     name: FreeBSD packages (amd64 + aarch64)

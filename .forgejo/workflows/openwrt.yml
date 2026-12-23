@@ -27,6 +27,11 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
 
+# Least privilege: this workflow only reads the repository; anything it
+# publishes uses its own named secret.
+permissions:
+  contents: read
+
 jobs:
   packages:
     name: Build router packages (5 CPU families, ipk + apk)

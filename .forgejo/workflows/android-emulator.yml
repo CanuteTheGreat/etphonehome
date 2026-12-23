@@ -27,6 +27,11 @@ concurrency:
   group: "replace:${{ github.workflow }}@${{ github.ref }}"
   cancel-in-progress: false
 
+# Least privilege: this workflow only reads the repository; anything it
+# publishes uses its own named secret.
+permissions:
+  contents: read
+
 jobs:
   emulator:
     name: Real app on emulators (API 26 + 34 + 36)

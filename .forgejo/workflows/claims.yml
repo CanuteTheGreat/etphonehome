@@ -19,6 +19,11 @@ concurrency:
   group: "latest:${{ github.workflow }}@${{ github.ref }}"
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# Least privilege: this workflow only reads the repository; anything it
+# publishes uses its own named secret.
+permissions:
+  contents: read
+
 jobs:
   claims:
     name: Every README claim has a test

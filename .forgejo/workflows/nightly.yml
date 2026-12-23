@@ -36,6 +36,11 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 
+# Least privilege: this workflow only reads the repository; anything it
+# publishes uses its own named secret.
+permissions:
+  contents: read
+
 jobs:
   deep:
     name: Deep tunnel suite (integrity, failure, performance, upgrade)

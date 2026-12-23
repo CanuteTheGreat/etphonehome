@@ -9,16 +9,16 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
-    <!-- WiFi permissions -->
-    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
-    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
-    <!-- No location / NEARBY_WIFI_DEVICES: nothing uses them (the WiFi address comes from
+    <!-- No WiFi-state permissions: nothing calls WifiManager (the WiFi address comes from
+         NetworkInterface, mDNS via NsdManager needs neither ACCESS_WIFI_STATE nor CHANGE_WIFI_STATE).
+         No location / NEARBY_WIFI_DEVICES: nothing uses them (the WiFi address comes from
          NetworkInterface, mDNS needs neither), and Play asks every app that declares
          location to justify it. -->
 
-    <!-- Bluetooth permissions -->
-    <uses-permission android:name="android.permission.BLUETOOTH" />
-    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <!-- Bluetooth permissions. The legacy pair is only used below Android 12 (minSdk is 26); from API 31
+         the runtime BLUETOOTH_CONNECT / BLUETOOTH_ADVERTISE permissions replace it. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
 

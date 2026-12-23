@@ -38,6 +38,14 @@ while :; do
   fi
   waited=$(( $(date +%s) - start ))
   if [ "$waited" -ge "$MAX" ]; then
+    # Run 1925 (2026-12-23): load fell 15 -> 4.2 over the 1500 s and the gate gave up 0.2 cores short of 4.0,
+    # after API 36 and 34 had passed on the same host. One core short of `need` is a busy host, not the
+    # load-18-on-8-cores starvation this gate exists for (run 54994): go, loudly.
+    near=$(awk -v c="$CORES" -v a="$l1" -v n="$NEED" 'BEGIN{print ((c-a)>=(n>1?n-1:n))?1:0}')
+    if [ "$near" = 1 ]; then
+      echo "capacity: $CORES cores, load $l1/$l5, within 1 core of the $NEED wanted after ${MAX}s ($(hostname)): going ahead on a busy host"
+      exit 0
+    fi
     echo "capacity: host STARVED: $CORES cores, load $l1/$l5, needed $NEED free for ${MAX}s ($(hostname)); not booting an emulator on it"
     exit 1
   fi

@@ -5,7 +5,7 @@ Users must only ever see errant.solutions (downloads: /download/etphonehome/<tag
 GitHub repository. The words 'canutethegreat.com' and 'forgejo' must not appear (case-insensitive) in:
 
   source mode (default, every push): every git-tracked file that ships or documents the product, i.e.
-      everything except CI definitions (.forgejo/, .github/, ci/), which users never receive.
+      everything except CI definitions (.forgejo/, .github/, ci/, PRIVILEGES.md), which users never receive.
   artifact mode (release.yml, before the release is created): python3 check-no-internal-hosts.py DIR...
       every file under DIR, looking inside tar/zip/gzip/xz/zstd/ar containers (.pkg .ipk .apk .tar.gz .zip
       .msi-as-bytes) and in UTF-16 text too, so a script inside a package or a string in a binary is found.
@@ -21,8 +21,10 @@ import tarfile
 import zipfile
 
 NEEDLES = (b"canutethegreat.com", b"forgejo")
-# CI definitions are not shipped.
-SKIP_PREFIXES = (".forgejo/", ".github/", "ci/")
+# CI definitions are not shipped. PRIVILEGES.md is the ledger of the CI gate (ci/privgate.py): it must name the
+# .forgejo/workflows/* paths literally for that gate to match them, and it is not part of any release artifact
+# (artifact mode still scans every file in a release).
+SKIP_PREFIXES = (".forgejo/", ".github/", "ci/", "PRIVILEGES.md")
 MAX_DEPTH = 4
 
 

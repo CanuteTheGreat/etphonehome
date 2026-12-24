@@ -29,7 +29,9 @@ concurrency:
 jobs:
   upgrade:
     name: Upgrade from published releases (Linux client, OpenWrt, rollback)
-    runs-on: nightly-x86_64
+    # linux-cross-x86_64 (docker sibling containers, same lane as the per-push tunnel e2e), not the single-slot nightly lane: a 6 h
+    # horcrux mutation shard held that slot for the whole evening and this job waited behind it
+    runs-on: linux-cross-x86_64
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

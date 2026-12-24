@@ -89,12 +89,16 @@ jobs:
         run: |
           export ANDROID_HOME="$HOME/android-sdk"
           export UPGRADE_ONLY=1
+          # install + one token read, nothing timing-sensitive: do not wait for idle cores on a busy shared host (runs 1946, 1949: starved for 25 min)
+          export CAPACITY_SKIP=1
           bash .forgejo/scripts/android-emulator-e2e.sh "${{ inputs.api }}" google_apis "$PWD/new.apk" /bin/true 2>&1 | tee fresh-install.log
           grep -q 'PASS: .*fresh install' fresh-install.log
       - name: In-place upgrade over the old version (pairing token kept)
         run: |
           export ANDROID_HOME="$HOME/android-sdk"
           export UPGRADE_ONLY=1
+          # install + one token read, nothing timing-sensitive: do not wait for idle cores on a busy shared host (runs 1946, 1949: starved for 25 min)
+          export CAPACITY_SKIP=1
           # BIN is not used before the upgrade section
           bash .forgejo/scripts/android-emulator-e2e.sh "${{ inputs.api }}" google_apis "$PWD/new.apk" /bin/true "$PWD/prev.apk" 2>&1 | tee upgrade-proof.log
           grep -q 'PASS: .*upgrade in place' upgrade-proof.log

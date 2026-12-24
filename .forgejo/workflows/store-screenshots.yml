@@ -29,7 +29,7 @@ jobs:
       - name: Prefetch Gradle distribution (retrying)
         run: .forgejo/scripts/prefetch-gradle.sh
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Install dependencies
         run: |
           sudo apt-get update

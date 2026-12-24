@@ -72,9 +72,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-gnu
+        run: bash ci/install-rust.sh x86_64-pc-windows-gnu
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run

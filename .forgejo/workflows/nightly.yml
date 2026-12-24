@@ -48,7 +48,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
@@ -109,7 +109,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
@@ -156,7 +156,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
@@ -195,9 +195,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-gnu
+        run: bash ci/install-rust.sh x86_64-pc-windows-gnu
       - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:

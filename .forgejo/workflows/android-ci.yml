@@ -186,7 +186,7 @@ jobs:
           unshare -rn sh -c 'ip link add probe0 type dummy && iptables -w -t nat -S && iptables -w -t mangle -S' \
             || { echo "::error::this runner cannot run unprivileged netns + iptables"; exit 1; }
       - name: Set up Rust (stable) for the root helper test
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Real tun-pipe helper vs a real tun device (required)
         working-directory: desktop
         env:

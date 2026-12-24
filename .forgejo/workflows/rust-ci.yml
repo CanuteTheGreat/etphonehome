@@ -57,9 +57,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt
+        run: bash ci/install-rust.sh
       - name: Shared build cache (rw-build-cache)
         continue-on-error: true
         run: |
@@ -78,9 +76,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+        run: bash ci/install-rust.sh
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
@@ -127,7 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
@@ -162,7 +158,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
@@ -223,7 +219,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
@@ -291,7 +287,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
@@ -338,7 +334,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
@@ -401,10 +397,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-gnu
-          components: clippy
+        run: bash ci/install-rust.sh x86_64-pc-windows-gnu
       - name: Install mingw-w64 and wixl (MSI)
         run: |
           # Retry: a shared runner's apt lock/mirror hiccup failed this job in ~75s once.
@@ -465,10 +458,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-gnu
-          components: clippy
+        run: bash ci/install-rust.sh x86_64-pc-windows-gnu
       - name: Install mingw-w64
         run: |
           for i in 1 2 3 4; do
@@ -506,7 +496,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run

@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Rust
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run

@@ -65,7 +65,7 @@ jobs:
             --relative desktop -- common/src/protocol.rs common/src/session.rs common/src/tls/certpin.rs common/src/filter.rs common/src/runner.rs
       - name: Install Rust
         if: env.MUT_MODE != 'skip'
-        uses: https://github.com/dtolnay/rust-toolchain@stable
+        run: bash ci/install-rust.sh
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run

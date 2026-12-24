@@ -85,14 +85,6 @@ jobs:
           }
           build "$PREV_TAG" "" "${JAVA_HOME_17_X64:?}" "$PWD/prev.apk"
           build "$NEW_TAG" play "${JAVA_HOME_25_X64:?}" "$PWD/new.apk"
-      - name: Fresh install of the new version
-        run: |
-          export ANDROID_HOME="$HOME/android-sdk"
-          export UPGRADE_ONLY=1
-          # install + one token read, nothing timing-sensitive: do not wait for idle cores on a busy shared host (runs 1946, 1949: starved for 25 min)
-          export CAPACITY_SKIP=1
-          bash .forgejo/scripts/android-emulator-e2e.sh "${{ inputs.api }}" google_apis "$PWD/new.apk" /bin/true 2>&1 | tee fresh-install.log
-          grep -q 'PASS: .*fresh install' fresh-install.log
       - name: In-place upgrade over the old version (pairing token kept)
         run: |
           export ANDROID_HOME="$HOME/android-sdk"
@@ -103,6 +95,16 @@ jobs:
           bash .forgejo/scripts/android-emulator-e2e.sh "${{ inputs.api }}" google_apis "$PWD/new.apk" /bin/true "$PWD/prev.apk" 2>&1 | tee upgrade-proof.log
           grep -q 'PASS: .*upgrade in place' upgrade-proof.log
           grep -q 'PASS: .*upgrade kept the pairing token' upgrade-proof.log
+      - name: Fresh install of the new version
+        run: |
+          # the previous step's emulator must be gone, or this boot fails (run 1952: 3 attempts, no boot)
+          pkill -9 -f qemu-system || true; pkill -9 -f 'emulator' || true; adb kill-server || true; sleep 20
+          export ANDROID_HOME="$HOME/android-sdk"
+          export UPGRADE_ONLY=1
+          # install + one token read, nothing timing-sensitive: do not wait for idle cores on a busy shared host (runs 1946, 1949: starved for 25 min)
+          export CAPACITY_SKIP=1
+          bash .forgejo/scripts/android-emulator-e2e.sh "${{ inputs.api }}" google_apis "$PWD/new.apk" /bin/true 2>&1 | tee fresh-install.log
+          grep -q 'PASS: .*fresh install' fresh-install.log
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v3

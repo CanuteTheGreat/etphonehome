@@ -1,0 +1,110 @@
+name: Play upgrade proof
+
+# Proves, before a build goes to production on Google Play, that it installs fresh and upgrades IN PLACE over the
+# version users have (pairing token kept). Dispatch only; nothing is published, signed with a release key or uploaded.
+#   prev_tag  the version users have now (Play production)           default v0.9.6
+#   new_tag   the version to ship, built the way the Play bundle is  default v0.9.8   (-PdistChannel=play)
+# Both are built from their tags with the billing test hook (-PbillingTestHooks=true, so the old build can be made Pro and
+# has a Wi-Fi pairing token to compare), signed with the committed CI key (a release key never reaches this runner), and
+# installed on an Android emulator by the real e2e script in UPGRADE_ONLY mode: install prev, read the pairing token,
+# adb install -r new, read the token again: they must be equal. Same code as the Play bundle; only the signing key and the
+# test hook differ (the bundle itself is checked by publish-play.yml: checksum, upload cert, Play accepts it).
+on:
+  workflow_dispatch:
+    inputs:
+      prev_tag:
+        description: "version users have now"
+        default: "v0.9.6"
+      new_tag:
+        description: "version to ship"
+        default: "v0.9.8"
+      api:
+        description: "Android API level of the emulator (34 = Android 14, 36 = Android 16)"
+        default: "34"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "replace:${{ github.workflow }}@${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  upgrade:
+    name: ${{ inputs.prev_tag }} -> ${{ inputs.new_tag }} on an emulator
+    runs-on: kvm-x86_64
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Keep Node.js on PATH for JS-action steps
+        run: |
+          command -v node || (sudo apt-get update -qq && sudo apt-get install -y -qq nodejs)
+          dirname "$(command -v node)" >> "$GITHUB_PATH"
+      - name: Set up JDK 17 (older tags build with it)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'zulu'
+      - name: Set up JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+      - name: Prefetch Gradle distribution (retrying)
+        run: .forgejo/scripts/prefetch-gradle.sh
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential socat iproute2 curl python3 \
+            libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 libasound2 libgl1 libxkbfile1 || \
+          sudo apt-get install -y build-essential socat iproute2 curl python3 \
+            libpulse0 libnss3 libxcomposite1 libxcursor1 libxi6 libxtst6 libasound2t64 libgl1 libxkbfile1
+          ls -l /dev/kvm
+      - name: Set up Android SDK
+        run: .forgejo/scripts/setup-android-sdk.sh
+      - name: Build both versions from their tags, CI-key signed
+        env:
+          PREV_TAG: ${{ inputs.prev_tag }}
+          NEW_TAG: ${{ inputs.new_tag }}
+        run: |
+          set -euo pipefail
+          export ANDROID_HOME="$HOME/android-sdk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for t in "$PREV_TAG" "$NEW_TAG"; do git rev-parse -q --verify "refs/tags/$t^{commit}" >/dev/null || { echo "no tag $t" >&2; exit 1; }; done
+          build() { # tag channel java_home out
+            local tag=$1 chan=$2 jh=$3 out=$4 wt="$PWD/wt-$1"
+            git worktree add --detach "$wt" "$tag" >/dev/null
+            (cd "$wt/android" && chmod +x ./gradlew && JAVA_HOME="$jh" ./gradlew --no-daemon --console=plain --max-workers=2 \
+              -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m" \
+              -PbillingTestHooks=true -PunsignedRelease=true ${chan:+-PdistChannel=$chan} assembleRelease)
+            bash .forgejo/scripts/ci-debug-sign-apk.sh "$wt/android/app/build/outputs/apk/release/app-release-unsigned.apk" "$out"
+            "$BT/apksigner" verify --print-certs "$out" | grep -m1 'SHA-256'
+            grep -m1 -E '^\s*versionName' "$wt/android/app/build.gradle" || true
+          }
+          build "$PREV_TAG" "" "${JAVA_HOME_17_X64:?}" "$PWD/prev.apk"
+          build "$NEW_TAG" play "${JAVA_HOME_25_X64:?}" "$PWD/new.apk"
+      - name: Fresh install of the new version
+        run: |
+          export ANDROID_HOME="$HOME/android-sdk"
+          export UPGRADE_ONLY=1
+          bash .forgejo/scripts/android-emulator-e2e.sh "${{ inputs.api }}" google_apis "$PWD/new.apk" /bin/true 2>&1 | tee fresh-install.log
+          grep -q 'PASS: .*fresh install' fresh-install.log
+      - name: In-place upgrade over the old version (pairing token kept)
+        run: |
+          export ANDROID_HOME="$HOME/android-sdk"
+          export UPGRADE_ONLY=1
+          # BIN is not used before the upgrade section
+          bash .forgejo/scripts/android-emulator-e2e.sh "${{ inputs.api }}" google_apis "$PWD/new.apk" /bin/true "$PWD/prev.apk" 2>&1 | tee upgrade-proof.log
+          grep -q 'PASS: .*upgrade in place' upgrade-proof.log
+          grep -q 'PASS: .*upgrade kept the pairing token' upgrade-proof.log
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: play-upgrade-proof
+          path: |
+            upgrade-proof.log
+            fresh-install.log
+            emulator-results/

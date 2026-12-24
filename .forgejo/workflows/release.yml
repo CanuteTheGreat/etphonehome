@@ -467,9 +467,68 @@ jobs:
           (cd files && sha256sum -c --quiet ../SHA256SUMS)
           echo "SHA256SUMS covers $(wc -l < SHA256SUMS) files"; cat SHA256SUMS
 
+  play-internal:
+    name: Signed bundle to Google Play internal testing (a release is not finished without it)
+    # 0.9.7 and 0.9.8 were released here and on GitHub but never reached Play: the Play upload is a separate workflow
+    # (publish-play.yml) that only runs on a release-play-<n> tag, and nothing here asked for it or checked it.
+    # Now the release asks for it and cannot finish green until Play has the bundle on the INTERNAL track (never
+    # production: promotion stays a separate, checked step). Idempotent: a release-play tag already on this commit is reused.
+    needs: [create-release]
+    runs-on: linux-cross-x86_64
+    timeout-minutes: 90
+    steps:
+      - name: Tag release-play-N on this commit, wait for publish-play.yml to succeed
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, sys, time, urllib.request
+          API, SHA, TOKEN = os.environ["API"], os.environ["SHA"], os.environ["TOKEN"]
+          def call(path, data=None, method=None):
+              req = urllib.request.Request(API + path, data=json.dumps(data).encode() if data is not None else None, method=method,
+                                           headers={"Authorization": "token " + TOKEN, "Content-Type": "application/json"})
+              return json.load(urllib.request.urlopen(req, timeout=60))
+          tags, page = [], 1
+          while True:
+              d = call(f"/tags?limit=50&page={page}")
+              if not d: break
+              tags += d; page += 1
+          plays = [t for t in tags if re.fullmatch(r"release-play-\d+", t["name"])]
+          mine = [t for t in plays if t["commit"]["sha"] == SHA]
+          if mine:
+              tag = mine[0]["name"]; print(f"{tag} is already on this commit")
+          else:
+              n = max([int(t["name"].rsplit("-", 1)[1]) for t in plays] or [0]) + 1
+              tag = f"release-play-{n}"
+              call("/tags", {"tag_name": tag, "target": SHA, "message": f"Play internal upload for {os.environ.get('GITHUB_REF_NAME', '')}"}, "POST")
+              print(f"created {tag}")
+          deadline = time.time() + 80 * 60
+          asked = time.time()
+          dispatched = False
+          while time.time() < deadline:
+              runs = call("/actions/runs?limit=50")["workflow_runs"]
+              ours = [r for r in runs if r.get("workflow_id") == "publish-play.yml" and r.get("commit_sha") == SHA and r.get("event") in ("push", "workflow_dispatch", "")]
+              if ours:
+                  r = max(ours, key=lambda r: r["id"])
+                  print(f"publish-play.yml run {r['index_in_repo']}: {r['status']}")
+                  if r["status"] == "success":
+                      print(f"Play internal testing has this release's bundle ({tag}); promotion to production is a separate step"); sys.exit(0)
+                  if r["status"] in ("failure", "cancelled", "skipped"):
+                      sys.exit(f"::error::the Play upload for {tag} ended {r['status']}: this release is NOT on Google Play")
+              elif not dispatched and time.time() - asked > 300:
+                  # a tag made with the job's own token starts no workflow: ask for the upload explicitly
+                  call(f"/actions/workflows/publish-play.yml/dispatches", {"ref": tag, "inputs": {"dry_run": "false", "track": "internal", "mode": "track"}}, "POST")
+                  dispatched = True; print("no publish-play run started by the tag; dispatched one")
+              time.sleep(60)
+          sys.exit("::error::the Play upload did not finish within 80 minutes")
+          PY
+
   verify-release:
     name: Verify the published release
-    needs: [checksums]
+    needs: [checksums, play-internal]
     runs-on: linux-cross-x86_64
     timeout-minutes: 10
     steps:

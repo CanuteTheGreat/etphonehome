@@ -371,6 +371,9 @@ if [ -n "$PREV_APK" ]; then
   PREV_PKGS=$(adb shell pm list packages 2>/dev/null | tr -d '\r')
   if grep -qx "package:$PKG" <<<"$PREV_PKGS"; then
     OLDV=$(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d ' \r')
+    # A previous build that has the test hook (built with -PbillingTestHooks=true) is made Pro first, so it has a
+    # pairing token to compare; a plain release ignores the broadcast and stays Free (see OLDPRO below).
+    pro_hook true
     launch; tap radioWifi; sleep 1
     TOK1=$(text_of wifiIpText | grep -o 'Auth Token: [^ ]*' | head -1 | cut -d' ' -f3)
     # Since 0.9.0 the Wi-Fi token panel is Pro-only, and a release APK has no test hook to
@@ -448,6 +451,15 @@ if [ -n "$PREV_APK" ]; then
   fi
 else
   adb install -r "$APK" >"$LOG/install.log" 2>&1 || { cat "$LOG/install.log"; echo "FAIL: install"; exit 1; }
+  pass "fresh install: $(adb shell dumpsys package $PKG | grep -m1 versionName | tr -d ' \r') installed on a clean emulator"
+fi
+# UPGRADE_ONLY=1 (play-upgrade-proof.yml): the install / in-place upgrade part only.
+if [ "${UPGRADE_ONLY:-0}" = 1 ]; then
+  echo
+  echo "emulator API $API upgrade-only summary: $PASS passed, $FAIL failed"
+  for f in "${FAILED[@]}"; do echo "  failed: $f"; done
+  [ "$FAIL" -eq 0 ]
+  exit
 fi
 [ "$API" -ge 33 ] && adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS 2>/dev/null
 adb logcat -c

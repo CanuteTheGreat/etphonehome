@@ -23,6 +23,7 @@ CI work runs **when its inputs change**, not on a clock (owner principle 2026-11
 | `upgrade-nightly.yml` | Upgrade from published releases (nightly) | cron 20 11 * * * (03:20 PT; schedule only, no push: inputs are the published release files and OpenWrt feeds); dispatch |
 | `openwrt.yml` | OpenWrt router packages | push main (paths: 5 filters); dispatch |
 | `play-listing.yml` | Play store listing | push  tags (all paths) |
+| `play-upgrade-proof.yml` | Play upgrade proof | dispatch |
 | `publish-play.yml` | Publish to Google Play | push  tags (all paths); dispatch |
 | `release.yml` | Release | push  tags (all paths) |
 | `rust-ci.yml` | Rust CI | push main (paths: 13 filters); pull_request |

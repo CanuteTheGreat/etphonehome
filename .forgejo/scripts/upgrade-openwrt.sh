@@ -123,7 +123,7 @@ for OWRT in $OWRTS; do
   install_with v9.9.9 http://127.0.0.1:8099 >"$WORK/bad.log" 2>&1; RC=$?; tail -2 "$WORK/bad.log" | sed 's/^/    /'; kept "package not in SHA256SUMS" $RC
   # a user who skips the installer and feeds the package manager a damaged file
   R "wget -q -O /tmp/bad.$EXT $REL_BASE/$LATEST/$PL; head -c 9000 /tmp/bad.$EXT > /tmp/trunc.$EXT"
-  if [ "$PM" = opkg ]; then R "opkg install --force-reinstall /tmp/trunc.$EXT >/tmp/pm.log 2>&1"; else R "apk add --allow-untrusted /tmp/trunc.$EXT >/tmp/pm.log 2>&1"; fi; RC=$?
+  if [ "$PM" = opkg ]; then R "opkg install --force-reinstall /tmp/trunc.$EXT >/tmp/pm.log 2>&1"; else R "apk add --allow-untrusted --force-reinstall /tmp/trunc.$EXT >/tmp/pm.log 2>&1"; fi; RC=$?
   R 'tail -3 /tmp/pm.log' | sed 's/^/    /'; kept "truncated package given straight to $PM" $RC
   docker rm -f -v "$RT" >/dev/null 2>&1; RT=
  done

@@ -165,3 +165,13 @@ service go with it); on OPNsense `pkg delete os-etph etphonehome`.
 
 See the README (CLI, GUI, distro packages, Bluetooth) and
 [OPENWRT.md](OPENWRT.md) for routers.
+
+Updating the client: ETPH has no self-updater (it never contacts anything on its own). To update a
+tarball install, run `sudo sh scripts/etph-update-linux.sh` (latest release) or `... v0.9.8` for a given
+one. It downloads the release's `etphonehome-linux-<tag>.tar.gz` and `SHA256SUMS`, refuses unless the hash is
+listed and matches (and the `SHA256SUMS.asc` signature is valid when `gpg` is installed and
+`ETPH_SIGNING_KEY=keys/release-signing.asc` is set), runs the new client once, keeps the old one as
+`/usr/local/bin/etphonehome.previous`, swaps with a rename, and puts the old one back if the installed copy
+does not run. Your config (`~/.config/etphonehome/config.toml`) and adb key (`~/.android/adbkey`) are never
+touched. Pass `--dest <path>` for another install location. CI runs it every night from the previous and
+the oldest published release (`upgrade-nightly.yml`).

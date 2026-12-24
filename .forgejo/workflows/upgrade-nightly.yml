@@ -1,0 +1,79 @@
+name: Upgrade from published releases (nightly)
+# What a user with an OLDER published ETPH does to get the newest one, with saved settings and keys, then a failed
+# update that must keep the old one working. Real release assets only (nothing is built to be upgraded from; the
+# phone core stand-in is the only thing built here, as the tunnel peer):
+#   Linux client   the previous and the oldest published tarball, real saved config + adb key + profiles, tunnel up,
+#                  update with scripts/etph-update-linux.sh THROUGH the tunnel, state byte-identical, tunnel
+#                  reconnects; corrupt/truncated/unlisted/badly-signed downloads and a new binary that fails keep
+#                  the old client (upgrade-linux.sh)
+#   OpenWrt        the same on real OpenWrt 24.10 (opkg) and 25.12 (apk) rootfs: the shipped installer re-run
+#                  for the newest release, /etc/config + adb key kept, tunnel up; tampered/garbage packages refused
+#                  (upgrade-openwrt.sh)
+# The phone app's in-place APK upgrade (previous release -> this build) is in android-emulator.yml; the Windows MSI
+# upgrade in desktop-windows.yml.
+on:
+  # Schedule only, no push trigger: the inputs are the published release files and the OpenWrt package feeds,
+  # which change without any commit here (CI-TRIGGERS.md: a cron stays where the checked thing has no change signal).
+  # 11:20 UTC = 03:20 PT, in the quiet hours; workflow_dispatch for a manual run.
+  schedule:
+    - cron: '20 11 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "latest:${{ github.workflow }}@${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  upgrade:
+    name: Upgrade from published releases (Linux client, OpenWrt, rollback)
+    runs-on: nightly-x86_64
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'zulu'
+      - name: Prefetch Gradle distribution (retrying)
+        run: .forgejo/scripts/prefetch-gradle.sh
+      - name: Install dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20 update || true
+          for attempt in 1 2 3 4; do
+            sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=20 install -y python3 curl gnupg && break
+            [ "$attempt" = 4 ] && exit 1
+            sleep $((attempt * 20)); sudo apt-get -o Acquire::Retries=5 update || true
+          done
+      - name: Build the phone stand-in (the tunnel peer; android/core)
+        working-directory: android/core
+        run: |
+          for attempt in 1 2 3; do
+            ../gradlew --no-daemon --max-workers=2 installDist && break
+            [ "$attempt" -eq 3 ] && exit 1
+            echo "gradle failed (attempt $attempt/3), retrying in 20s"; sleep 20
+          done
+      - name: Linux client, previous and oldest release to the newest, then failed updates
+        run: |
+          bash .forgejo/scripts/upgrade-linux.sh "$PWD/android/core/standin/build/install/standin" \
+            "$PWD/scripts/etph-update-linux.sh" "$PWD/keys/release-signing.asc" 2>&1 | tee upgrade-linux.log
+          exit "${PIPESTATUS[0]}"
+        env:
+          UPGRADE_OUT: ${{ github.workspace }}/upgrade-results
+      - name: OpenWrt 24.10 and 25.12, previous and oldest package to the newest, then failed updates
+        run: |
+          bash .forgejo/scripts/upgrade-openwrt.sh "$PWD/android/core/standin/build/install/standin" \
+            "$PWD/openwrt/etph-openwrt-install.sh" 2>&1 | tee upgrade-openwrt.log
+          exit "${PIPESTATUS[0]}"
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: upgrade-results
+          path: |
+            upgrade-linux.log
+            upgrade-openwrt.log
+            upgrade-results/

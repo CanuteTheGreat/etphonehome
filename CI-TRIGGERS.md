@@ -20,6 +20,7 @@ CI work runs **when its inputs change**, not on a clock (owner principle 2026-11
 | `desktop-windows.yml` | Desktop Windows (native e2e) | push main tags (paths: 5 filters); dispatch |
 | `mutation.yml` | Mutation testing (nightly incremental, weekly full) | push main (paths: 5 filters); dispatch |
 | `nightly.yml` | Nightly (deep tunnel, platforms, upgrade) | push main (paths: 9 filters); dispatch |
+| `upgrade-nightly.yml` | Upgrade from published releases (nightly) | cron 20 11 * * * (03:20 PT; schedule only, no push: inputs are the published release files and OpenWrt feeds); dispatch |
 | `openwrt.yml` | OpenWrt router packages | push main (paths: 5 filters); dispatch |
 | `play-listing.yml` | Play store listing | push  tags (all paths) |
 | `publish-play.yml` | Publish to Google Play | push  tags (all paths); dispatch |

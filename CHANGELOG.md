@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `scripts/etph-update-linux.sh`: updates the Linux client tarball install in place (checksum and optional signature checked, the new client must run, the old one is kept as `etphonehome.previous` and put back on any failure; config and adb key untouched). Nightly CI (`upgrade-nightly.yml`) upgrades real saved settings and keys from the previous and the oldest published release to the newest on Linux and on OpenWrt 24.10 / 25.12, and checks that failed updates keep the old client.
+
 ## [0.9.8] - 2026-12-12
 
 ### Fixed

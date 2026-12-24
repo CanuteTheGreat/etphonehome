@@ -22,8 +22,14 @@ NEED=${1:-4}
 MAX=${CAPACITY_MAX_WAIT:-1500}
 STABLE=${CAPACITY_STABLE:-3}
 [ "${CAPACITY_SKIP:-0}" = 1 ] && exit 0
-CORES=$(nproc)
-[ "$NEED" -gt $((CORES / 2)) ] && NEED=$((CORES / 2))
+# /proc/loadavg is HOST-wide, but nproc is what this job container is pinned to. Run 1967 (2026-12-24): the
+# container saw 4 cores on a 8-24 core runner host, so "load 4.7 on 4 cores" read as fully starved and all three
+# API legs gave up after 1500 s although the host had cores to spare. Compare the load with the host's cores
+# (/proc/cpuinfo lists them all); cap `need` by what the container itself can use.
+CONT=$(nproc)
+CORES=$(grep -c '^processor' /proc/cpuinfo 2>/dev/null || echo "$CONT")
+[ "$CORES" -lt "$CONT" ] && CORES=$CONT
+[ "$NEED" -gt $((CONT / 2)) ] && NEED=$((CONT / 2))
 [ "$NEED" -lt 1 ] && NEED=1
 start=$(date +%s)
 good=0

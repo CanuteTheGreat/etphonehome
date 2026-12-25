@@ -31,7 +31,10 @@ from pfgui import PfGui  # noqa: E402
 TOKEN = "PfSenseTok"
 HERE = os.path.dirname(os.path.abspath(__file__))
 RELEASE = "2.7.2"
-IMG_URL = f"https://atxfiles.netgate.com/mirror/downloads/pfSense-CE-memstick-serial-{RELEASE}-RELEASE-amd64.img.gz"
+IMG_NAME = f"pfSense-CE-memstick-serial-{RELEASE}-RELEASE-amd64.img.gz"
+# Netgate's mirrors are individually flaky from CI (atxfiles timed out 3x in run 1984): try each.
+IMG_MIRRORS = [f"https://{h}.netgate.com/mirror/downloads/{IMG_NAME}" for h in ("atxfiles", "nyifiles", "sgpfiles", "frafiles")]
+IMG_URL = IMG_MIRRORS[0]
 UP = ("online", "none")
 
 
@@ -44,7 +47,21 @@ def install(work):
     img = os.path.join(work, f"pfSense-CE-memstick-serial-{RELEASE}-RELEASE-amd64.img")
     if not os.path.exists(img):
         log(f"downloading {IMG_URL}")
-        sh(f"curl -fsSL --retry 3 -o {img}.gz {IMG_URL} && gunzip -f {img}.gz", timeout=1800)
+        last = None
+        for rnd in range(2):
+            for url in IMG_MIRRORS:
+                try:
+                    sh(f"curl -fsSL --connect-timeout 20 --retry 2 -o {img}.gz {url} && gunzip -f {img}.gz", timeout=900)
+                    last = None
+                    break
+                except Exception as e:  # noqa: BLE001 - try the next mirror
+                    last = e
+                    log(f"mirror {url} failed: {str(e)[:200]}")
+            if last is None:
+                break
+            time.sleep(30)
+        if last is not None:
+            raise last
     tmp = base + ".tmp"
     sh(f"rm -f {tmp} && qemu-img create -q -f qcow2 {tmp} 8G")
     sock = os.path.join(work, "pfinst.sock")

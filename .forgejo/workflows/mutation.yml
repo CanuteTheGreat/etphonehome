@@ -116,6 +116,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: cargo-mutants
+          retention-days: 7
           # Not the per-mutant logs/ directory: ~900 files took the upload
           # longer than the run's interesting part.
           path: |
@@ -172,4 +173,5 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: pit-report
+          retention-days: 7
           path: android/core/build/reports/pitest/

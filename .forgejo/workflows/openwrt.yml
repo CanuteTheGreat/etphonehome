@@ -67,6 +67,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: openwrt-packages
+          retention-days: 7
           path: dist/openwrt/
 
   vm:
@@ -130,6 +131,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: openwrt-vm-logs
+          retention-days: 7
           path: |
             /tmp/owrt-vm/serial-*.log
             /tmp/etph-vm-standin.log

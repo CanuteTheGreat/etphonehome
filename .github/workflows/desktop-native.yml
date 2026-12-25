@@ -63,6 +63,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: standin
+          retention-days: 7
           path: standin.tar.gz
 
   # Owner rule 2026-10-30: support every macOS version Apple still security-patches (and
@@ -110,6 +111,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: etph-macos
+          retention-days: 7
           path: dist/
 
   macos-e2e:

@@ -79,6 +79,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-freebsd
+          retention-days: 7
           path: |
             dist/*.pkg
             dist/etphonehome-freebsd-*.tar.gz
@@ -144,6 +145,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: freebsd-vm-logs
+          retention-days: 7
           path: |
             /tmp/fbsd-vm/serial.log
             /tmp/fbsd-vm/standin-*.log
@@ -220,6 +222,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: firewall-vm-logs
+          retention-days: 7
           path: |
             /tmp/opn-vm/serial-*.log
             /tmp/opn-vm/standin-*.log

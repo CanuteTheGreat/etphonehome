@@ -75,6 +75,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: upgrade-results
+          retention-days: 7
           path: |
             upgrade-linux.log
             upgrade-openwrt.log

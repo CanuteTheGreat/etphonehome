@@ -50,6 +50,18 @@ jobs:
       - name: Router log lines are structured key=value with a level
         run: sh openwrt/test/log-format-test.sh
 
+  # Every upload-artifact step must set retention-days (Ron 2026-12-23: CI artifacts were kept up to 90 days and filled the git server disk).
+  # Policy: screenshots/debug 3, build outputs that are published or rebuilt elsewhere 7, files used inside one run 1, failure evidence 7.
+  artifact-retention-lint:
+    name: Artifact retention lint
+    runs-on: linux-any
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 .forgejo/scripts/check-artifact-retention.py --selftest
+          python3 .forgejo/scripts/check-artifact-retention.py
+
   lint:
     name: Lint
     runs-on: linux-cross-x86_64
@@ -314,6 +326,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-debug
+          retention-days: 3
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/apk/debug/etph-build-info.txt

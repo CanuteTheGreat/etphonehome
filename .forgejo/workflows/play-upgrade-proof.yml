@@ -110,6 +110,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: play-upgrade-proof
+          retention-days: 7
           path: |
             upgrade-proof.log
             fresh-install.log

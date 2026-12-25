@@ -127,4 +127,5 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: emulator-results
+          retention-days: 7
           path: emulator-results/

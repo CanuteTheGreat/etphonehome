@@ -63,6 +63,7 @@ jobs:
       - uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: standin
+          retention-days: 7
           path: standin.tar.gz
 
   windows-msi:
@@ -94,6 +95,7 @@ jobs:
       - uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
         with:
           name: etph-windows
+          retention-days: 7
           path: dist/
 
   windows-e2e:

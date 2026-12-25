@@ -319,6 +319,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-linux
+          retention-days: 7
           # The binary is `etphonehome`; this used to point at a
           # nonexistent `etphonehome-linux`, so nothing was ever uploaded.
           path: dist/etphonehome-linux-*.tar.gz
@@ -381,6 +382,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-linux-aarch64
+          retention-days: 7
           path: |
             dist/etphonehome-linux-aarch64-*.tar.gz
             dist/etph-build-info.txt
@@ -443,6 +445,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-windows
+          retention-days: 7
           # Binary is etphonehome.exe (was pointed at etphonehome-windows.exe).
           path: |
             dist/etphonehome-windows-*.zip
@@ -528,4 +531,5 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-gui
+          retention-days: 7
           path: dist/etphonehome-gui-*.tar.gz

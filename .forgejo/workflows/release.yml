@@ -36,6 +36,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-linux-${{ github.ref_name }}
+          retention-days: 7
           path: dist/etphonehome-linux-${{ github.ref_name }}.tar.gz
 
   build-linux-aarch64:
@@ -66,6 +67,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-linux-aarch64-${{ github.ref_name }}
+          retention-days: 7
           path: dist/etphonehome-linux-aarch64-${{ github.ref_name }}.tar.gz
 
   build-windows:
@@ -102,6 +104,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-windows-${{ github.ref_name }}
+          retention-days: 7
           path: |
             dist/etphonehome-windows-${{ github.ref_name }}.zip
             dist/etph-windows-${{ github.ref_name }}.msi
@@ -136,6 +139,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-freebsd-${{ github.ref_name }}
+          retention-days: 7
           path: |
             dist/*.pkg
             dist/etphonehome-freebsd-*.tar.gz
@@ -169,6 +173,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: etphonehome-gui-${{ github.ref_name }}
+          retention-days: 7
           path: dist/etphonehome-gui-${{ github.ref_name }}.tar.gz
 
   build-openwrt:
@@ -194,6 +199,7 @@ jobs:
         uses: actions/upload-artifact@v3
         with:
           name: openwrt-packages-${{ github.ref_name }}
+          retention-days: 7
           path: dist/openwrt/
 
   build-android:

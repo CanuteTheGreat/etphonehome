@@ -10,8 +10,9 @@ WAN fails.
                         pfSense-pkg-etph-*.pkg> --standin <dir> --work <dir>
 
 pfSense CE 2.7.2 is the newest CE release with an offline installer (2.8
-ships only the online Netgate Installer): the memstick-serial image is
-installed unattended over the serial console once and cached in --work.
+ships only the online Netgate Installer): the memstick-serial image (--image,
+from a Netgate Store account; not downloadable by CI) is installed unattended
+over the serial console once and cached in --work. Manual test, not run in CI.
 Needs root (taps, bridge, netns, NAT), /dev/kvm, qemu, dnsmasq, dhclient.
 """
 import argparse
@@ -31,37 +32,26 @@ from pfgui import PfGui  # noqa: E402
 TOKEN = "PfSenseTok"
 HERE = os.path.dirname(os.path.abspath(__file__))
 RELEASE = "2.7.2"
-IMG_NAME = f"pfSense-CE-memstick-serial-{RELEASE}-RELEASE-amd64.img.gz"
-# Netgate's mirrors are individually flaky from CI (atxfiles timed out 3x in run 1984): try each.
-IMG_MIRRORS = [f"https://{h}.netgate.com/mirror/downloads/{IMG_NAME}" for h in ("atxfiles", "nyifiles", "sgpfiles", "frafiles")]
-IMG_URL = IMG_MIRRORS[0]
 UP = ("online", "none")
 
 
-def install(work):
+def install(work, image=None):
     """The pfSense installer, driven over the serial console (defaults:
     Auto (ZFS), stripe on the one disk)."""
     base = os.path.join(work, f"pfsense-{RELEASE}-installed.qcow2")
     if os.path.exists(base):
         return base
+    # No download: Netgate hands the installer out only through a Netgate Store account (atxfiles.netgate.com
+    # is not reachable from CI), so a person supplies the memstick-serial image with --image.
+    if not image or not os.path.exists(image):
+        sys.exit(f"pfSense CE {RELEASE}: pass --image <pfSense-CE-memstick-serial-{RELEASE}-RELEASE-amd64.img[.gz]> "
+                 "(download needs a Netgate Store account)")
     img = os.path.join(work, f"pfSense-CE-memstick-serial-{RELEASE}-RELEASE-amd64.img")
     if not os.path.exists(img):
-        log(f"downloading {IMG_URL}")
-        last = None
-        for rnd in range(2):
-            for url in IMG_MIRRORS:
-                try:
-                    sh(f"curl -fsSL --connect-timeout 20 --retry 2 -o {img}.gz {url} && gunzip -f {img}.gz", timeout=900)
-                    last = None
-                    break
-                except Exception as e:  # noqa: BLE001 - try the next mirror
-                    last = e
-                    log(f"mirror {url} failed: {str(e)[:200]}")
-            if last is None:
-                break
-            time.sleep(30)
-        if last is not None:
-            raise last
+        if image.endswith(".gz"):
+            sh(f"gunzip -c {image} > {img}", timeout=900)
+        else:
+            sh(f"cp {image} {img}", timeout=900)
     tmp = base + ".tmp"
     sh(f"rm -f {tmp} && qemu-img create -q -f qcow2 {tmp} 8G")
     sock = os.path.join(work, "pfinst.sock")
@@ -277,6 +267,7 @@ def main():
     ap.add_argument("--pkgdir", required=True)
     ap.add_argument("--standin", required=True)
     ap.add_argument("--work", required=True)
+    ap.add_argument("--image", help="pfSense-CE-memstick-serial-2.7.2-RELEASE-amd64.img[.gz] (Netgate Store account; needed once)")
     ap.add_argument("--keep", action="store_true", help="debugging: leave the VM running at the end")
     ap.add_argument("--attach", action="store_true", help="debugging: the running VM, from the phone setup on")
     a = ap.parse_args()
@@ -298,7 +289,7 @@ def main():
     ssh = Ssh(key)
     qemu = None
     try:
-        base = install(a.work)
+        base = install(a.work, a.image)
         disk = os.path.join(a.work, "pf-run.qcow2")
         if os.path.exists(disk):
             os.unlink(disk)

@@ -1,0 +1,38 @@
+# Keeps the OS images the VM tests boot in our own Forgejo package store (ci-vm-images), so no test
+# downloads from a vendor at run time. This workflow is the ONLY place that talks to the vendors; the
+# tests (desktop-os.yml, openwrt.yml, rust-ci freebsd sysroot) only read the store, verified against the
+# sha256 pins in ci/vm-images.json. A red run here never reddens a test: the tests keep using the copy
+# that is already in the store. A key whose pinned file is already in the store is a no-op (one small
+# request, no vendor access), so a vendor outage does not fail this workflow either.
+#
+# Event-driven: pushing a changed pin or this tooling refreshes the store. The weekly schedule exists
+# only for openwrt-latest-N, which follows new OpenWrt releases that have no event to react to.
+# pfSense CE is not here on purpose: see ci/vm-images.json.
+name: VM images (refresh the CI image store)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'ci/vm-images.json'
+      - '.forgejo/scripts/vm-image.py'
+      - '.forgejo/workflows/vm-images.yml'
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: replace:${{ github.workflow }}@${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Copy vendor images into the package store (checksum-verified)
+    runs-on: linux-any
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh
+        env:
+          TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: python3 .forgejo/scripts/vm-image.py refresh

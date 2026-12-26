@@ -35,11 +35,9 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.request
 
 FAILS = []
 TOKEN = "RouterTok3nE2E0ok"
-DL = "https://downloads.openwrt.org"
 
 
 def log(*a):
@@ -60,24 +58,18 @@ def sh(cmd, check_rc=True, **kw):
     return r
 
 
-def resolve_release(rel):
+def fetch_release(rel, work):
+    """OpenWrt images come from our own package store only (the vm-images workflow copies the newest N.x there),
+    never from downloads.openwrt.org at run time. -> (version, path of the .img.gz)."""
     if not rel.startswith("latest-"):
-        return rel
-    series = rel.split("-", 1)[1]
-    # The runner's resolver blips now and then (one CI run lost DNS for a
-    # few seconds right between the two VM runs): retry before giving up.
-    for attempt in range(6):
-        try:
-            v = json.load(urllib.request.urlopen(DL + "/.versions.json", timeout=30))
-            break
-        except OSError as e:
-            if attempt == 5:
-                raise
-            print(f"versions.json: {e}; retrying in {10 * (attempt + 1)}s", flush=True)
-            time.sleep(10 * (attempt + 1))
-    cands = [x for x in v["versions_list"] if x.startswith(series + ".") and "rc" not in x]
-    cands.sort(key=lambda s: [int(p) for p in s.split(".")])
-    return cands[-1]
+        raise SystemExit(f"--release {rel}: only latest-<series> is kept in the CI image store (ci/vm-images.json)")
+    os.makedirs(work, exist_ok=True)
+    gz = os.path.join(work, f"openwrt-{rel}.img.gz")
+    fetcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".forgejo", "scripts", "vm-image.py")
+    r = subprocess.run(["python3", fetcher, "fetch", f"openwrt-{rel}", gz], text=True, stdout=subprocess.PIPE)
+    if r.returncode != 0:
+        raise SystemExit(f"image store fetch for openwrt-{rel} failed")
+    return r.stdout.strip().splitlines()[-1], gz
 
 
 class Console:
@@ -197,17 +189,13 @@ def main():
         host_resolv = open("/etc/resolv.conf").read()
     except OSError:
         host_resolv = None
-    rel = resolve_release(a.release)
+    rel, gz = fetch_release(a.release, a.work)
     apk = int(rel.split(".")[0]) >= 25
     os.makedirs(a.work, exist_ok=True)
     log(f"== OpenWrt {rel} x86_64 ({'apk' if apk else 'opkg'})")
 
     img = os.path.join(a.work, f"openwrt-{rel}.img")
     if not os.path.exists(img):
-        base = f"{DL}/releases/{rel}/targets/x86/64/"
-        name = f"openwrt-{rel}-x86-64-generic-ext4-combined.img.gz"
-        gz = img + ".gz"
-        sh(f"curl -fsSL --retry 3 -o {gz} {base}{name}")
         with gzip.open(gz) as src, open(img, "wb") as dst:
             try:
                 shutil.copyfileobj(src, dst)

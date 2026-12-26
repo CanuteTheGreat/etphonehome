@@ -108,9 +108,10 @@ def main():
     name = f"FreeBSD-{rel}-amd64-BASIC-CLOUDINIT-ufs.qcow2"
     img = os.path.join(a.work, name)
     if not os.path.exists(img):
-        url = f"https://download.freebsd.org/releases/VM-IMAGES/{rel}/amd64/Latest/{name}.xz"
-        log(f"downloading {url}")
-        sh(f"curl -fsSL --retry 3 -o {img}.xz {url} && xz -d -f {img}.xz")
+        # From our own package store only (pinned sha256), never from the vendor at run time: .forgejo/scripts/vm-image.py
+        fetcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", ".forgejo", "scripts", "vm-image.py")
+        log(f"fetching freebsd-vm-{rel} from the CI image store")
+        sh(f"python3 {fetcher} fetch freebsd-vm-{rel} {img}.xz && xz -d -f {img}.xz")
     disk = os.path.join(a.work, "run.qcow2")
     if os.path.exists(disk):
         os.unlink(disk)

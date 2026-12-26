@@ -23,13 +23,9 @@ esac
 SYSROOT=${FREEBSD_SYSROOT_BASE:-$HOME/.cache/freebsd-sysroot}/$FBSD_REL-$FBSD_ARCH
 if [ ! -f "$SYSROOT/.ok" ]; then
   mkdir -p "$SYSROOT"
-  url="https://download.freebsd.org/releases/$FBSD_ARCH/$FBSD_REL/base.txz"
-  [ "$FBSD_ARCH" = arm64 ] && url="https://download.freebsd.org/releases/arm64/aarch64/$FBSD_REL/base.txz"
-  curl -fsI "$url" >/dev/null 2>&1 || url=${url/download.freebsd.org\/releases/ftp-archive.freebsd.org\/pub\/FreeBSD-Archive\/old-releases}
-  for i in 1 2 3; do
-    curl -fsSL --retry 3 "$url" -o "$SYSROOT/base.txz" && break
-    sleep 10
-  done
+  # base.txz comes from our own package store only (pinned sha256), never from the vendor at run time:
+  # vm-image.py fetch; vm-images.yml copies it from FreeBSD (and its archive) when the pin changes.
+  python3 "$(dirname "${BASH_SOURCE[0]}")/vm-image.py" fetch "freebsd-base-$FBSD_REL-$FBSD_ARCH" "$SYSROOT/base.txz" || return 1
   tar -xJf "$SYSROOT/base.txz" -C "$SYSROOT" ./lib ./usr/lib ./usr/include ./usr/libdata/pkgconfig 2>/dev/null \
     || tar -xJf "$SYSROOT/base.txz" -C "$SYSROOT" lib usr/lib usr/include usr/libdata/pkgconfig
   rm -f "$SYSROOT/base.txz"

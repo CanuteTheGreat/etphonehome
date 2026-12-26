@@ -3,8 +3,15 @@
 # packages (FreeBSD 14 and 15 ABIs, plus the OPNsense plugin os-etph and the
 # pfSense package pfSense-pkg-etph), then installed and tested on real VMs
 # against the phone core: FreeBSD 14 (Wi-Fi transport, the VM's only way out
-# is the phone), OPNsense and pfSense CE (the phone as an assigned interface
-# and gateway, a LAN client keeps internet when the primary WAN fails).
+# is the phone) and OPNsense (the phone as an assigned interface and gateway,
+# a LAN client keeps internet when the primary WAN fails). pfSense CE is not
+# booted here: Netgate gives the installer only to a Netgate Store account, so
+# CI cannot hold a copy (pfsense-vm-test.py --image is the manual test).
+#
+# No job here downloads an OS image from its vendor: the base system, the
+# FreeBSD VM image and the OPNsense image come from our own package store
+# (.forgejo/scripts/vm-image.py fetch, sha256 pinned in ci/vm-images.json),
+# which vm-images.yml fills from the vendors in a separate workflow.
 #
 # macOS and Windows are built and tested natively on the GitHub mirror
 # (.github/workflows/desktop-native.yml); the Windows MSI is also built here
@@ -19,6 +26,8 @@ on:
       - 'android/core/**'
       - 'protocol/**'
       - '.forgejo/scripts/freebsd-cross-env.sh'
+      - '.forgejo/scripts/vm-image.py'
+      - 'ci/vm-images.json'
       - '.forgejo/scripts/package.sh'
       - '.forgejo/workflows/desktop-os.yml'
       - '.forgejo/scripts/github-native-gate.py'
@@ -157,7 +166,7 @@ jobs:
           sudo rm -rf /tmp/fbsd-vm
 
   firewall-vms:
-    name: Real OPNsense + pfSense CE VMs (plugin/package, phone as gateway, WAN failover)
+    name: Real OPNsense VM (plugin, phone as gateway, WAN failover)
     needs: freebsd
     runs-on: kvm-x86_64
     timeout-minutes: 90
@@ -212,11 +221,6 @@ jobs:
         run: |
           sudo env "PATH=$PATH" "JAVA_HOME=$JAVA_HOME" python3 desktop/packaging/firewall-vm/opnsense-vm-test.py \
             --release 26.7 --pkgdir "$PWD/pkgs" --standin "$PWD/android/core/standin/build/install/standin" --work /tmp/opn-vm
-      - name: pfSense CE 2.7.2 (pfSense-pkg-etph, FreeBSD 14 client)
-        if: always()
-        run: |
-          sudo env "PATH=$PATH" "JAVA_HOME=$JAVA_HOME" python3 desktop/packaging/firewall-vm/pfsense-vm-test.py \
-            --pkgdir "$PWD/pkgs" --standin "$PWD/android/core/standin/build/install/standin" --work /tmp/pf-vm
       - name: Logs
         if: always()
         uses: actions/upload-artifact@v3
@@ -226,14 +230,12 @@ jobs:
           path: |
             /tmp/opn-vm/serial-*.log
             /tmp/opn-vm/standin-*.log
-            /tmp/pf-vm/serial-*.log
-            /tmp/pf-vm/standin-*.log
 
       - name: Remove the VM work dirs (disks, NVRAM, logs already uploaded)
         if: always()
         run: |
           sudo pkill -f "^qemu-system-x86_64 " || true   # this job container only
-          sudo rm -rf /tmp/opn-vm /tmp/pf-vm
+          sudo rm -rf /tmp/opn-vm
 
   native-macos-windows:
     name: macOS (every patched version, Apple silicon + Intel) and Windows e2e, on the GitHub mirror

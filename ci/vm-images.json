@@ -1,0 +1,27 @@
+{
+  "_doc": "OS images the VM tests boot. Tests read them ONLY from our own Forgejo package store (vm-image.py fetch); the vm-images.yml workflow copies them from the vendor (vm-image.py refresh). sha256 is the vendor's published checksum of the file. openwrt-latest-N follows the newest N.x release at refresh time (pointer file in the store). pfSense CE is deliberately absent: Netgate only hands out the installer through a Netgate Store account (atxfiles.netgate.com is unreachable), so CI cannot hold a legal copy.",
+  "opnsense-26.7": {
+    "file": "OPNsense-26.7-nano-amd64.img.bz2",
+    "urls": ["https://pkg.opnsense.org/releases/26.7/OPNsense-26.7-nano-amd64.img.bz2"],
+    "sha256": "28d5e2f37e40d87468a924e3006ef10e2ddc6de485b85333d9e3958c84d0cb9d"
+  },
+  "freebsd-vm-14.4-RELEASE": {
+    "file": "FreeBSD-14.4-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz",
+    "urls": ["https://download.freebsd.org/releases/VM-IMAGES/14.4-RELEASE/amd64/Latest/FreeBSD-14.4-RELEASE-amd64-BASIC-CLOUDINIT-ufs.qcow2.xz"],
+    "sha256": "d957fe56fb596280428328e78e9e4feae00dd361701caa79a061f9bd289eff67"
+  },
+  "freebsd-base-14.4-RELEASE-amd64": {
+    "file": "base.txz",
+    "urls": ["https://download.freebsd.org/releases/amd64/14.4-RELEASE/base.txz",
+             "https://ftp-archive.freebsd.org/pub/FreeBSD-Archive/old-releases/amd64/14.4-RELEASE/base.txz"],
+    "sha256": "769f60a6eea2938ad6b7943cfbcc17dfaf7d1f7ba59a32b869a00349302df853"
+  },
+  "freebsd-base-14.4-RELEASE-arm64": {
+    "file": "base.txz",
+    "urls": ["https://download.freebsd.org/releases/arm64/aarch64/14.4-RELEASE/base.txz",
+             "https://ftp-archive.freebsd.org/pub/FreeBSD-Archive/old-releases/arm64/aarch64/14.4-RELEASE/base.txz"],
+    "sha256": "c456bf75ee3d0b4da0b0b527402b0a9e61497f02756b2cc5801b51e80b3f90c4"
+  },
+  "openwrt-latest-24": {"openwrt_series": "24"},
+  "openwrt-latest-25": {"openwrt_series": "25"}
+}

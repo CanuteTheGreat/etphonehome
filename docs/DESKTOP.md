@@ -143,6 +143,13 @@ Tested on OPNsense 26.7 (FreeBSD 15.1).
 
 Tested on pfSense CE 2.7.2 (FreeBSD 14.0), the newest CE release with an
 offline installer (2.8 installs only through the online Netgate Installer).
+This is a manual test, not part of CI: Netgate distributes the installer only
+through a Netgate Store account, so CI keeps no copy. With the memstick-serial
+image downloaded by a person with an account, run
+`desktop/packaging/firewall-vm/pfsense-vm-test.py --image <img.gz> --pkgdir ... --standin ... --work ...`.
+CI covers the shared FreeBSD behaviour on OPNsense and a plain FreeBSD 14 VM;
+what it no longer exercises for pfSense is the pfSense package install, its
+PHP GUI page and pfSense's own interface/gateway handling.
 
 1. Upload `etphonehome-<version>-freebsd14-amd64.pkg` and
    `pfSense-pkg-etph-<version>.pkg`, then from Diagnostics > Command Prompt or

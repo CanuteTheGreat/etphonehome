@@ -90,7 +90,10 @@ for OWRT in $OWRTS; do
   docker cp "$INSTALLER" "$RT:/tmp/i.sh"
   R 'mkdir -p /var/lock /tmp'
   if install_with "$FROM" >"$WORK/inst-old.log"; then pass "$FROM installed by the shipped installer ($(ver))"; else tail -20 "$WORK/inst-old.log"; fail "installer failed for $FROM"; continue; fi
-  # real saved state
+  # real saved state. The installed service starts its own first-boot `adb-keygen` in the background; two
+  # concurrent keygens each write a key and the last rename wins, which swapped the key under the snapshot below
+  # (seen on 25.12 v0.8.0 and reproduced 2 of 3). Let it finish first, then the explicit keygen only loads the key.
+  for _ in $(seq 1 120); do R 'ps | grep -q "[a]db-keygen"' || break; sleep 1; done
   R 'HOME=/etc/etph etphonehome adb-keygen >/dev/null 2>&1 || true'
   R "grep -q \"option keygen '1'\" /etc/config/etph && sed -i \"s/option keygen '1'/option keygen '0'/\" /etc/config/etph; printf \"\\toption note 'my router'\\n\" >> /etc/config/etph"
   R "printf \"\\nconfig interface 'phone'\\n\\toption proto 'etph'\\n\\toption mode 'wifi'\\n\\toption host '192.168.43.1'\\n\\toption token 'UpgTok'\\n\" >> /etc/config/network"

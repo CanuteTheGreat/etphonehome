@@ -146,9 +146,14 @@ def steps(a, ssh, standins):
     p0 = if_bytes(ssh, "etph0")
     ok, out = wait_until(lambda: lan_curl(t=15), 60, 5)
     check(ok, "LAN client: HTTPS works through the primary WAN", out)
-    rc, out = ssh("pfctl -sr | grep -n 'on em0' | grep -E 'route-to|to \\(em0\\)'")
+    # The filter reload is asynchronous: wait for the rules instead of reading them once.
+    def pf_rules():
+        rc, out = ssh("pfctl -sr | grep -n 'on em0' | grep -E 'route-to|to \\(em0\\)'")
+        ls = out.strip().splitlines()
+        return len(ls) == 2 and "route-to" in ls[1] and "route-to" not in ls[0], out
+    ok_pf, out = wait_until(pf_rules, 60, 5)
     lines = out.strip().splitlines()
-    check(len(lines) == 2 and "route-to" in lines[1] and "route-to" not in lines[0],
+    check(ok_pf,
           "pf: LAN -> firewall (DNS) stays local, ahead of the policy-routed LAN rule", out)
 
     # ---- primary WAN fails ------------------------------------------------

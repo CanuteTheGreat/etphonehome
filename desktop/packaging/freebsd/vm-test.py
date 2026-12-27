@@ -24,6 +24,7 @@ ssh/scp, xz, curl.
 """
 import argparse
 import json
+import mmap
 import os
 import shutil
 import subprocess
@@ -73,7 +74,7 @@ class Vm:
 
 
 def start_standin(standin, port, extra, logpath):
-    f = open(logpath, "a")
+    f = open(logpath, "w")
     p = subprocess.Popen(
         f"exec {standin}/bin/standin --listen 0.0.0.0:{port} --token {TOKEN} --require-tls "
         f"--stats-log --stats-secs 2 --device-name 'ETPH stand-in' {extra}",
@@ -112,10 +113,20 @@ def main():
         fetcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "ci", "vm-image.py")
         log(f"fetching freebsd-vm-{rel} from the CI image store")
         sh(f"python3 {fetcher} fetch freebsd-vm-{rel} {img}.xz && xz -d -f {img}.xz")
-    disk = os.path.join(a.work, "run.qcow2")
+    disk = os.path.join(a.work, "run.raw")
     if os.path.exists(disk):
         os.unlink(disk)
-    sh(f"qemu-img create -q -f qcow2 -b {img} -F qcow2 {disk} 8G")
+    # nuageinit runs after firstboot_freebsd_update, so user-data is too late.
+    # Edit only the disposable raw copy of the pinned UFS image. Preserve the
+    # file length and refuse a changed or ambiguous rc.conf layout.
+    subprocess.run(["qemu-img", "convert", "-f", "qcow2", "-O", "raw", img, disk], check=True)
+    setting = b"\nfirstboot_freebsd_update_enable=YES\n"
+    with open(disk, "r+b") as f, mmap.mmap(f.fileno(), 0) as data:
+        pos = data.find(setting)
+        if pos < 0 or data.find(setting, pos + 1) >= 0:
+            raise RuntimeError("expected one firstboot update setting in the FreeBSD image")
+        data[pos:pos + len(setting)] = setting.replace(b"YES", b"NO ")
+    subprocess.run(["qemu-img", "resize", "-f", "raw", disk, "8G"], check=True)
 
     key = os.path.join(a.work, "id_ed25519")
     if not os.path.exists(key):
@@ -140,7 +151,7 @@ service sshd restart || service sshd start
     serial = os.path.join(a.work, "serial.log")
     qemu = subprocess.Popen([
         "qemu-system-x86_64", "-enable-kvm", "-m", "1024", "-smp", "2", "-display", "none",
-        "-drive", f"file={disk},format=qcow2,if=virtio",
+        "-drive", f"file={disk},format=raw,if=virtio",
         "-cdrom", iso,
         "-netdev", f"user,id=n0,hostfwd=tcp:127.0.0.1:{SSH_PORT}-:22",
         "-device", "virtio-net-pci,netdev=n0",
@@ -155,10 +166,11 @@ service sshd restart || service sshd start
             raise SystemExit(1)
         log("VM: " + out.strip())
 
-        # pkg(8) itself is bootstrapped from the FreeBSD mirrors; our package
-        # has no dependencies.
-        rc, out = vm.ssh("env ASSUME_ALWAYS_YES=yes pkg bootstrap -f >/dev/null 2>&1; pkg -v", 600)
+        # Never invoke the base system bootstrap shim on a missing pkg.
+        rc, out = vm.ssh("/usr/local/sbin/pkg -v")
         check(rc == 0, "pkg(8) available", out)
+        if rc:
+            raise SystemExit(1)
         vm.scp(a.pkg, "/tmp/etphonehome.pkg")
         rc, out = vm.ssh("pkg add /tmp/etphonehome.pkg && pkg info etphonehome && pkg check -s etphonehome "
                          "&& pkg info -l etphonehome", 300)
@@ -173,7 +185,8 @@ service sshd restart || service sshd start
         s1 = start_standin(a.standin, 9301, "", os.path.join(a.work, "standin-pro.log"))
         standins.append(s1)
         # The phone becomes the only way out.
-        rc, out = vm.ssh("route -n delete default; fetch -T 5 -q -o /dev/null https://example.com && echo LEAK; true")
+        rc, out = vm.ssh("route -n delete -inet default; route -n delete -inet6 default; "
+                         "netstat -rn; fetch -T 5 -q -o /dev/null https://example.com && echo LEAK; true")
         check("LEAK" not in out, "without the phone the VM has no internet (default route removed)", out)
 
         rc, out = vm.ssh(f"env ETPH_TOKEN={TOKEN} daemon -o /tmp/cli.log -p /tmp/cli.pid "
@@ -200,7 +213,7 @@ service sshd restart || service sshd start
         rc, out = vm.ssh("fetch -q -T 60 -o /tmp/5m 'https://speed.cloudflare.com/__down?bytes=5000000' && "
                          "stat -f %z /tmp/5m", 120)
         check(rc == 0 and out.strip().endswith("5000000"), "5 MB download through the phone, intact size", out)
-        rc, out = vm.ssh("kill -INT $(cat /tmp/cli.pid 2>/dev/null || pgrep -f 'etphonehome wifi'); sleep 4; "
+        rc, out = vm.ssh("kill -INT $(cat /tmp/cli.pid 2>/dev/null || pgrep -f '[e]tphonehome wifi'); sleep 4; "
                          "ifconfig etph0 2>&1; grep -c 8.8.8.8 /etc/resolv.conf; true")
         check("does not exist" in out and out.strip().endswith("0"),
               "Ctrl-C: etph0 destroyed and the resolvconf entry removed", out)
@@ -228,7 +241,7 @@ service sshd restart || service sshd start
         check(rc == 0 and "Example Domain" in out, "HTTPS through the phone via the service", out)
         rc, out = vm.ssh("etphonehome ctl disconnect; sleep 3; etphonehome ctl status --json; ifconfig etph0 2>&1; true")
         check('"state":"idle"' in out and "does not exist" in out, "ctl disconnect ends the session", out)
-        rc, out = vm.ssh("service etphonehome stop; sleep 1; pgrep -f 'etphonehome service' || echo stopped")
+        rc, out = vm.ssh("service etphonehome stop; sleep 1; pgrep -f '[e]tphonehome service' || echo stopped")
         check("stopped" in out, "service etphonehome stop", out)
 
         # A phone without ETPH Pro: Wi-Fi is part of Pro.

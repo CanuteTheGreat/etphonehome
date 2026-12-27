@@ -64,17 +64,22 @@ pub fn serve_conn(mut conn: UnixStream) -> io::Result<()> {
     conn.read_exact(&mut cmd)?;
     let cmd = String::from_utf8(cmd)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "command is not UTF-8"))?;
+    // The command's stdin is a socketpair, not a pipe: on the API 34/36 emulator images (kernel 6.x) a `sh -c`
+    // whose stdin is a pipe with its write end still held by this server sat in pipe_release until the
+    // CLIENT's stdin closed, so `su -c id -u` from the app (stdin never closed) took longer than the
+    // app's 10 s wait and Root mode reported "no root access" (run 64064). A socket end closes at once.
+    let (mut child_in, child_end) = UnixStream::pair()?;
     let mut child = Command::new("sh")
         .arg("-c")
         .arg(&cmd)
-        .stdin(Stdio::piped())
+        .stdin(Stdio::from(std::os::fd::OwnedFd::from(child_end)))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()?;
-    let mut child_in = child.stdin.take().expect("piped stdin");
     let mut from_client = conn.try_clone()?;
     thread::spawn(move || {
         let _ = io::copy(&mut from_client, &mut child_in);
+        let _ = child_in.shutdown(Shutdown::Write);
     });
     let w = Arc::new(Mutex::new(conn));
     let o = forward(child.stdout.take().expect("piped stdout"), OUT, w.clone());
@@ -198,6 +203,25 @@ mod tests {
             run("cat", b"abc\ndef"),
             (0, "abc\ndef".into(), String::new())
         );
+    }
+
+    #[test]
+    fn returns_when_the_command_ends_even_if_the_callers_stdin_never_closes() {
+        // The app runs `su -c id -u` with a stdin pipe it never closes and waits only 10 s.
+        let (stdin, _keep_open) = UnixStream::pair().unwrap();
+        let path = std::env::temp_dir().join(format!("su-bridge-open-{}.sock", std::process::id()));
+        let path = path.to_str().unwrap().to_string();
+        let _ = std::fs::remove_file(&path);
+        let l = UnixListener::bind(&path).unwrap();
+        thread::spawn(move || {
+            let _ = serve_conn(l.accept().unwrap().0);
+        });
+        let t = std::time::Instant::now();
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        let code = client(&path, "id -u >/dev/null; exit 4", stdin, &mut o, &mut e).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(code, 4);
+        assert!(t.elapsed() < std::time::Duration::from_secs(5));
     }
 
     #[test]

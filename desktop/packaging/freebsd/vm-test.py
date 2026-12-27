@@ -152,7 +152,7 @@ service sshd restart || service sshd start
         ok, out = wait_for(vm, "uname -a", "ssh", timeout=420)
         check(ok, "FreeBSD VM booted (cloud-init user-data, ssh)", open(serial, errors="replace").read()[-3000:])
         if not ok:
-            return
+            raise SystemExit(1)
         log("VM: " + out.strip())
 
         # pkg(8) itself is bootstrapped from the FreeBSD mirrors; our package

@@ -1,60 +1,84 @@
 #!/usr/bin/env bash
-# Wait until this host has CPU headroom for an Android emulator, instead of booting one on a starved box.
+# Wait until this host has idle CPU for an Android emulator, instead of booting one on a starved box.
 #
 # Why (run 54994, 2026-12-21): both attempts ran on rw-man-06 (8 cores, load 18-20, four qemu guests). The
 # API 34 emulator took 305-370 s to boot (94-138 s on rw-man-00a-kvm2, same commit), system_server answered
-# uiautomator with empty trees, and every UI-driven check after that failed ("edge to edge", "USB server did
-# not start", "root mode: switch not found", "root mode on: no tunnel", 12 in all). Root mode itself passed on
-# API 36 in the same job and in the green rerun; the product did not change (the only commit between the last
-# green run 1900 and the red 1904 was a .mailmap). Retrying a UI dump does not give the guest its CPU back;
-# not booting until the host has the cores does.
+# uiautomator with empty trees, and every UI-driven check after that failed. Retrying a UI dump does not give
+# the guest its CPU back; not booting until the host has the cores does.
 #
-# usage: wait-for-capacity.sh [need-cores]   (default 4: the emulator's 2 vCPUs + qemu/adb/desktop client)
-# env:   CAPACITY_MAX_WAIT  seconds to wait before giving up (default 1500)
-#        CAPACITY_STABLE    consecutive good samples required (default 3, 20 s apart)
-#        CAPACITY_SKIP=1    do not wait (local runs)
-# Pass = the 1-minute load average leaves `need` cores free for CAPACITY_STABLE samples in a row (about a
-# minute), where need is capped at half the cores this container sees (run 55226: a 4-core container could
-# never have "4 free"). The 5-minute average is not used: it still carries this job's own Gradle build. Exit 1 with a clear "host starved"
-# message if the headroom never comes (a starved host is reported as such, not as a product failure).
+# What it measures (run 63220, 2026-12-27, rw-man-02 with other jobs all day): the CPU that is IDLE right
+# now, from two /proc/stat readings SAMPLE seconds apart (idle + iowait, all cores of the host). Needed:
+# `need` idle cores (default 4: the emulator's 2 vCPUs + qemu/adb/desktop client; capped at half of the
+# cores this container may use) for STABLE consecutive samples. The 1-minute load average was used before:
+# it counts every runnable and uninterruptible task of every container and trails reality by minutes, so a
+# host that had cores free but had been busy a minute ago was reported as starved.
+#
+# A host without room is NOT a failed test and NOT a pass: the script ends with exit code 75 and prints
+# "NOT RUN: ...". The caller must not count that level as run (android-emulator.yml fails the job, and
+# its last step names every level that did not run). Waiting never holds the only KVM slot for hours:
+# CAPACITY_TOTAL_WAIT (default 2400 s) is ONE budget for all API levels of a job, kept in CAPACITY_STATE
+# (a file), so three starved levels cost 40 minutes together, not 3 x 25.
+#
+# usage: wait-for-capacity.sh [need-cores]
+# env:   CAPACITY_TOTAL_WAIT  seconds all calls sharing CAPACITY_STATE may wait together (default 2400)
+#        CAPACITY_MAX_WAIT    seconds one call may wait (default 1500)
+#        CAPACITY_STATE       file holding the seconds already waited (default: none, per-call budget only)
+#        CAPACITY_STABLE      consecutive good samples required (default 3)
+#        CAPACITY_SAMPLE      seconds per sample (default 15)
+#        CAPACITY_SKIP=1      do not wait (local runs)
+# Exit: 0 go | 75 NOT RUN (no room within the budget)
 set -u
 NEED=${1:-4}
 MAX=${CAPACITY_MAX_WAIT:-1500}
+TOTAL=${CAPACITY_TOTAL_WAIT:-2400}
 STABLE=${CAPACITY_STABLE:-3}
+SAMPLE=${CAPACITY_SAMPLE:-15}
+STATE=${CAPACITY_STATE:-}
 [ "${CAPACITY_SKIP:-0}" = 1 ] && exit 0
-# /proc/loadavg is HOST-wide, but nproc is what this job container is pinned to. Run 1967 (2026-12-24): the
-# container saw 4 cores on a 8-24 core runner host, so "load 4.7 on 4 cores" read as fully starved and all three
-# API legs gave up after 1500 s although the host had cores to spare. Compare the load with the host's cores
-# (/proc/cpuinfo lists them all); cap `need` by what the container itself can use.
+
+# /proc/stat is HOST-wide, but nproc is what this job container is pinned to. Run 1967 (2026-12-24): the
+# container saw 4 cores on a 8-24 core runner host. Count the host's cores from /proc/stat itself; cap
+# `need` by what the container can use.
 CONT=$(nproc)
-CORES=$(grep -c '^processor' /proc/cpuinfo 2>/dev/null || echo "$CONT")
+CORES=$(grep -c '^cpu[0-9]' /proc/stat 2>/dev/null || echo "$CONT")
 [ "$CORES" -lt "$CONT" ] && CORES=$CONT
 [ "$NEED" -gt $((CONT / 2)) ] && NEED=$((CONT / 2))
 [ "$NEED" -lt 1 ] && NEED=1
+
+used=0
+[ -n "$STATE" ] && [ -s "$STATE" ] && used=$(cat "$STATE" 2>/dev/null || echo 0)
+case "$used" in '' | *[!0-9]*) used=0 ;; esac
+budget=$((TOTAL - used))
+[ "$budget" -gt "$MAX" ] && budget=$MAX
+[ "$budget" -lt 0 ] && budget=0
+
+cpu_line() { awk '/^cpu /{t=0; for(i=2;i<=NF;i++) t+=$i; print $5+$6, t}' /proc/stat; } # idle+iowait, total
+idle_cores() { # measured over $SAMPLE seconds
+  local i0 t0 i1 t1
+  read -r i0 t0 < <(cpu_line); sleep "$SAMPLE"; read -r i1 t1 < <(cpu_line)
+  awk -v c="$CORES" -v i="$((i1 - i0))" -v t="$((t1 - t0))" 'BEGIN{printf "%.1f", (t>0)?c*i/t:0}'
+}
+record() { [ -n "$STATE" ] && echo $((used + $1)) >"$STATE"; }
+
 start=$(date +%s)
 good=0
 while :; do
-  read -r l1 l5 _ </proc/loadavg
-  ok=$(awk -v c="$CORES" -v a="$l1" -v n="$NEED" 'BEGIN{print ((c-a)>=n)?1:0}')
-  if [ "$ok" = 1 ]; then
+  idle=$(idle_cores)
+  waited=$(( $(date +%s) - start ))
+  if awk -v a="$idle" -v n="$NEED" 'BEGIN{exit !(a>=n)}'; then
     good=$((good + 1))
-    [ "$good" -ge "$STABLE" ] && { echo "capacity: $CORES cores, load $l1/$l5, $NEED free: go (waited $(( $(date +%s) - start ))s)"; exit 0; }
+    if [ "$good" -ge "$STABLE" ]; then
+      record "$waited"
+      echo "capacity: $CORES cores, $idle idle, $NEED needed: go (waited ${waited}s, $(hostname))"
+      exit 0
+    fi
   else
     good=0
   fi
-  waited=$(( $(date +%s) - start ))
-  if [ "$waited" -ge "$MAX" ]; then
-    # Run 1925 (2026-12-23): load fell 15 -> 4.2 over the 1500 s and the gate gave up 0.2 cores short of 4.0,
-    # after API 36 and 34 had passed on the same host. One core short of `need` is a busy host, not the
-    # load-18-on-8-cores starvation this gate exists for (run 54994): go, loudly.
-    near=$(awk -v c="$CORES" -v a="$l1" -v n="$NEED" 'BEGIN{print ((c-a)>=(n>1?n-1:n))?1:0}')
-    if [ "$near" = 1 ]; then
-      echo "capacity: $CORES cores, load $l1/$l5, within 1 core of the $NEED wanted after ${MAX}s ($(hostname)): going ahead on a busy host"
-      exit 0
-    fi
-    echo "capacity: host STARVED: $CORES cores, load $l1/$l5, needed $NEED free for ${MAX}s ($(hostname)); not booting an emulator on it"
-    exit 1
+  if [ "$waited" -ge "$budget" ]; then
+    record "$waited"
+    echo "NOT RUN: no room for an emulator on $(hostname): $CORES cores, $idle idle, $NEED needed for ${waited}s (budget ${budget}s of ${TOTAL}s for this job, ${used}s already used). This is neither a pass nor a product failure."
+    exit 75
   fi
-  [ $((waited % 120)) -lt 20 ] && echo "capacity: waiting for $NEED free cores ($CORES cores, load $l1/$l5, ${waited}s)"
-  sleep 20
+  [ $((waited % 120)) -lt $((SAMPLE + 1)) ] && echo "capacity: waiting for $NEED idle cores ($CORES cores, $idle idle, ${waited}s of ${budget}s)"
 done

@@ -74,7 +74,15 @@ trap cleanup EXIT
 # --- emulator -----------------------------------------------------------------
 # Do not boot a guest on a starved host (run 54994: rw-man-06 at load 18-20 on 8 cores, API 34 boot 305 s
 # instead of ~95 s, empty UI trees, 12 failures). Waits for free cores; fails as "host starved" if none come.
-"$HERE/wait-for-capacity.sh" 4 || { echo "FAIL: [API $API] host starved: no free CPU for the emulator"; exit 1; }
+"$HERE/wait-for-capacity.sh" 4
+rc=$?
+if [ "$rc" = 75 ]; then
+  # No room on this host: the level did not run. Say so (marker file + exit 75); never count it as a pass.
+  echo "NOT RUN: [API $API] no idle CPU for the emulator on $(hostname); none of this level's checks ran"
+  echo "NOT RUN $(hostname)" >"$LOG/NOT-RUN"
+  exit 75
+fi
+[ "$rc" = 0 ] || { echo "FAIL: [API $API] capacity check broke (exit $rc)"; exit 1; }
 IMG="system-images;android-$API;$IMGTAG;x86_64"
 yes | sdkmanager --sdk_root="$SDK" --licenses >/dev/null 2>&1 || true
 sdkmanager --sdk_root="$SDK" "emulator" "platform-tools" "$IMG" >/dev/null || { echo "sdkmanager failed"; exit 1; }
@@ -634,6 +642,14 @@ prepare_system() {
   fi
   adb shell 'mkdir -p /system/xbin && touch /system/xbin/.rw'
 }
+# The app finds `su` through PATH (/system/xbin) as its own uid. API 26 images have /system/xbin 0755; API 34
+# and 36 userdebug images ship it 0750 root:shell, so an app uid could not even look inside and "su" was
+# "missing" for the app although the bridge answered uid=0 for the adb shell (run 63220). A real rooted
+# phone (Magisk, KernelSU) puts su where every app uid can reach it; make the emulator do the same.
+open_su_path() {
+  adb shell 'chmod 755 /system/xbin /system/xbin/su; ls -ld /system/xbin' 2>&1 | tr -d '\r' | grep -q '^drwxr-xr-x' \
+    || fail "kernel NAT phase: /system/xbin is not world-searchable, an app uid cannot reach su ($(adb shell ls -ld /system/xbin | tr -d '\r'))"
+}
 ABI=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
 SUOK=0
 if unzip -p "$APK" "lib/$ABI/libtun_pipe.so" >"$LOG/tp" 2>/dev/null && [ -s "$LOG/tp" ]; then
@@ -643,6 +659,7 @@ if unzip -p "$APK" "lib/$ABI/libtun_pipe.so" >"$LOG/tp" 2>/dev/null && [ -s "$LO
     adb shell 'cp /system/xbin/su /data/local/tmp/su.orig 2>/dev/null; true'
     printf '#!/system/bin/sh\nexec /data/local/tmp/tp su-client /data/local/tmp/su.sock "$@"\n' >"$LOG/su"
     adb push "$LOG/su" /system/xbin/su >/dev/null && adb shell chmod 755 /system/xbin/su
+    open_su_path
     adb shell setenforce 0
     adb shell 'nohup /data/local/tmp/tp su-serve /data/local/tmp/su.sock >/data/local/tmp/su-serve.log 2>&1 &'
     sleep 2
@@ -1000,5 +1017,6 @@ fi
 adb logcat -d >"$LOG/logcat.txt" 2>&1
 echo
 echo "emulator API $API summary: $PASS passed, $FAIL failed"
+echo "RAN passed=$PASS failed=$FAIL" >"$LOG/RESULT"
 for f in "${FAILED[@]}"; do echo "  failed: $f"; done
 [ "$FAIL" -eq 0 ]

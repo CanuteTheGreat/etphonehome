@@ -31,9 +31,14 @@ jobs:
   emulator:
     name: Real app on emulators (API 26 + 34 + 36)
     runs-on: kvm-x86_64
-    timeout-minutes: 180  # ~50 min on a quiet host; up to 25 min per API level is spent waiting for free cores (wait-for-capacity.sh)
+    timeout-minutes: 180  # ~50 min on a quiet host; waiting for idle cores is ONE 40 min budget for all three levels (wait-for-capacity.sh)
+    env:
+      # one waiting budget for the whole job, not per API level: a busy host costs 40 minutes of the KVM slot, not 75
+      CAPACITY_STATE: ${{ github.workspace }}/emulator-results/capacity.state
     steps:
       - uses: actions/checkout@v4
+      - name: Results directory (waiting budget state)
+        run: mkdir -p emulator-results
       - name: Ubuntu mirror failover (build-cache hub)
         run: |
           # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
@@ -122,6 +127,20 @@ jobs:
           export ANDROID_HOME="$HOME/android-sdk"
           APK=$PWD/app-release-ci.apk
           bash .forgejo/scripts/android-emulator-e2e.sh 26 default "$APK" desktop/target/release/etphonehome
+      - name: Every API level really ran (a level that did not run is not a pass)
+        if: always()
+        run: |
+          # wait-for-capacity.sh ends a level with NOT RUN when the host has no idle CPU; the level's own
+          # step then fails (exit 75). Name it here, once, so the run can never be read as green or as a
+          # product failure: it is "not run, rerun on a quieter host".
+          bad=0
+          for api in 36 34 26; do
+            d=emulator-results/api$api
+            if [ -f "$d/NOT-RUN" ]; then echo "NOT RUN: API $api ($(cat "$d/NOT-RUN")): no idle CPU, none of its checks ran"; bad=1
+            elif [ ! -f "$d/RESULT" ]; then echo "NOT COMPLETE: API $api never reached its summary"; bad=1
+            else echo "API $api: $(cat "$d/RESULT")"; fi
+          done
+          [ "$bad" = 0 ] || { echo "FAIL: not all API levels ran; this run proves nothing for the missing ones"; exit 1; }
       - name: Upload logs
         if: always()
         uses: actions/upload-artifact@v3

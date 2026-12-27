@@ -39,7 +39,9 @@ def executed_scripts():
 
 
 RUN = executed_scripts()
-ALL_WF = "\n".join(workflows.values())
+# The native macOS and Windows e2e scripts run in the GitHub workflows; Windows paths use backslashes.
+_gh = [open(p, encoding="utf-8").read() for p in glob.glob(".github/workflows/*.yml")]
+ALL_WF = "\n".join(list(workflows.values()) + _gh).replace("\\", "/")
 
 
 def is_executed(path):

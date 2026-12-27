@@ -22,7 +22,7 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-MANIFEST = os.environ.get("VM_IMAGES_MANIFEST") or os.path.join(HERE, "..", "..", "ci", "vm-images.json")
+MANIFEST = os.environ.get("VM_IMAGES_MANIFEST") or os.path.join(HERE, "vm-images.json")
 SERVER = os.environ.get("VM_IMAGES_SERVER") or os.environ.get("GITHUB_SERVER_URL") or "https://git.canutethegreat.com"
 OWNER = os.environ.get("VM_IMAGES_OWNER") or os.environ.get("GITHUB_REPOSITORY_OWNER") or "CanuteTheGreat"
 PKG = os.environ.get("VM_IMAGES_PACKAGE", "ci-vm-images")

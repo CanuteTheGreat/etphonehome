@@ -235,8 +235,8 @@ def main():
     os.makedirs(a.work, exist_ok=True)
     img = os.path.join(a.work, f"OPNsense-{a.release}-nano-amd64.img")
     if not os.path.exists(img):
-        # From our own package store only (pinned sha256), never from the vendor at run time: .forgejo/scripts/vm-image.py
-        fetcher = os.path.join(HERE, "..", "..", "..", ".forgejo", "scripts", "vm-image.py")
+        # From our own package store only (pinned sha256), never from the vendor at run time: ci/vm-image.py
+        fetcher = os.path.join(HERE, "..", "..", "..", "ci", "vm-image.py")
         log(f"fetching opnsense-{a.release} from the CI image store")
         sh(f"python3 {fetcher} fetch opnsense-{a.release} {img}.bz2 && bunzip2 -f {img}.bz2", timeout=1800)
     disk = os.path.join(a.work, "opn-run.qcow2")

@@ -25,7 +25,7 @@ if [ ! -f "$SYSROOT/.ok" ]; then
   mkdir -p "$SYSROOT"
   # base.txz comes from our own package store only (pinned sha256), never from the vendor at run time:
   # vm-image.py fetch; vm-images.yml copies it from FreeBSD (and its archive) when the pin changes.
-  python3 "$(dirname "${BASH_SOURCE[0]}")/vm-image.py" fetch "freebsd-base-$FBSD_REL-$FBSD_ARCH" "$SYSROOT/base.txz" || return 1
+  python3 "$(dirname "${BASH_SOURCE[0]}")/../../ci/vm-image.py" fetch "freebsd-base-$FBSD_REL-$FBSD_ARCH" "$SYSROOT/base.txz" || return 1
   tar -xJf "$SYSROOT/base.txz" -C "$SYSROOT" ./lib ./usr/lib ./usr/include ./usr/libdata/pkgconfig 2>/dev/null \
     || tar -xJf "$SYSROOT/base.txz" -C "$SYSROOT" lib usr/lib usr/include usr/libdata/pkgconfig
   rm -f "$SYSROOT/base.txz"

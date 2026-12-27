@@ -10,7 +10,7 @@
 #
 # No job here downloads an OS image from its vendor: the base system, the
 # FreeBSD VM image and the OPNsense image come from our own package store
-# (.forgejo/scripts/vm-image.py fetch, sha256 pinned in ci/vm-images.json),
+# (ci/vm-image.py fetch, sha256 pinned in ci/vm-images.json),
 # which vm-images.yml fills from the vendors in a separate workflow.
 #
 # macOS and Windows are built and tested natively on the GitHub mirror
@@ -26,7 +26,7 @@ on:
       - 'android/core/**'
       - 'protocol/**'
       - '.forgejo/scripts/freebsd-cross-env.sh'
-      - '.forgejo/scripts/vm-image.py'
+      - 'ci/vm-image.py'
       - 'ci/vm-images.json'
       - '.forgejo/scripts/package.sh'
       - '.forgejo/workflows/desktop-os.yml'

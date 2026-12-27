@@ -15,11 +15,14 @@ on:
     branches: [main]
     paths:
       - 'ci/vm-images.json'
-      - '.forgejo/scripts/vm-image.py'
+      - 'ci/vm-image.py'
       - '.forgejo/workflows/vm-images.yml'
   schedule:
     - cron: '17 5 * * 1'
   workflow_dispatch:
+
+permissions:
+  contents: read   # checkout only; the package upload uses the PACKAGES_TOKEN secret, not the job token
 
 concurrency:
   group: replace:${{ github.workflow }}@${{ github.ref }}
@@ -35,4 +38,4 @@ jobs:
       - name: Refresh
         env:
           TOKEN: ${{ secrets.PACKAGES_TOKEN }}   # repo secret: the package-publish token (the job token cannot write packages: 401)
-        run: python3 .forgejo/scripts/vm-image.py refresh
+        run: python3 ci/vm-image.py refresh

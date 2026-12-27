@@ -65,7 +65,7 @@ def fetch_release(rel, work):
         raise SystemExit(f"--release {rel}: only latest-<series> is kept in the CI image store (ci/vm-images.json)")
     os.makedirs(work, exist_ok=True)
     gz = os.path.join(work, f"openwrt-{rel}.img.gz")
-    fetcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".forgejo", "scripts", "vm-image.py")
+    fetcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ci", "vm-image.py")
     r = subprocess.run(["python3", fetcher, "fetch", f"openwrt-{rel}", gz], text=True, stdout=subprocess.PIPE)
     if r.returncode != 0:
         raise SystemExit(f"image store fetch for openwrt-{rel} failed")

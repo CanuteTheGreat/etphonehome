@@ -12,7 +12,10 @@ path = "src/main.rs"
 
 [dependencies]
 # GUI framework
-iced = { version = "0.13", features = ["tokio"] }
+# iced 0.14 without its default `linux-theme-detection` feature: that feature pulls `mundy` -> zbus 5 (system dark/light
+# watcher over the session bus), which RUSTSEC-2026-0724 hits; this GUI picks its theme from its own setting (app.rs `theme()`),
+# never from the system. iced 0.13 could not drop it (iced_core hard-depends on dark-light -> zbus 4).
+iced = { version = "0.14", default-features = false, features = ["tokio", "wgpu", "tiny-skia", "crisp", "web-colors", "thread-pool", "x11", "wayland"] }
 
 # Shared library
 etphonehome-common = { path = "../common" }

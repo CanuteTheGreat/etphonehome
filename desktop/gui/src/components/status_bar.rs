@@ -1,6 +1,6 @@
 //! Status bar component
 
-use iced::widget::{container, horizontal_space, row, text};
+use iced::widget::{container, row, space, text};
 use iced::{Element, Length};
 
 use etphonehome_common::{ConnectionState, ConnectionStats};
@@ -42,7 +42,7 @@ pub fn view<'a>(state: &'a ConnectionState, stats: &'a ConnectionStats) -> Eleme
         text("").size(12)
     };
 
-    let content = row![status, horizontal_space(), stats_text,].align_y(iced::Alignment::Center);
+    let content = row![status, space::horizontal(), stats_text,].align_y(iced::Alignment::Center);
 
     container(content)
         .padding(5)

@@ -1,6 +1,6 @@
 //! Settings view
 
-use iced::widget::{button, column, container, row, text, vertical_space};
+use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Length};
 
 use crate::app::EtPhoneHomeApp;
@@ -28,7 +28,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
 
     let appearance_section = column![
         appearance_title,
-        vertical_space().height(10),
+        space::vertical().height(10),
         row![text("Theme"), text("").width(Length::Fill), dark_mode_btn,]
             .align_y(iced::Alignment::Center),
     ]
@@ -52,7 +52,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
 
     let connection_section = column![
         connection_title,
-        vertical_space().height(10),
+        space::vertical().height(10),
         row![
             text("Automatic reconnection"),
             text("").width(Length::Fill),
@@ -79,15 +79,16 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
     ]
     .spacing(5);
 
-    let about_section = column![about_title, vertical_space().height(10), version_info,].spacing(5);
+    let about_section =
+        column![about_title, space::vertical().height(10), version_info,].spacing(5);
 
     let content = column![
         title,
-        vertical_space().height(20),
+        space::vertical().height(20),
         appearance_section,
-        vertical_space().height(30),
+        space::vertical().height(30),
         connection_section,
-        vertical_space().height(30),
+        space::vertical().height(30),
         about_section,
     ]
     .spacing(10)

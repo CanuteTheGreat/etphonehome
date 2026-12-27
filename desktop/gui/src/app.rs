@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use iced::widget::{button, column, container, horizontal_space, row, text};
+use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Length, Subscription, Task, Theme};
 
 use etphonehome_common::runner::{self, RetryPolicy};
@@ -545,9 +545,9 @@ impl EtPhoneHomeApp {
 
         let sidebar_content = column![
             text("ET Phone Home").size(20),
-            horizontal_space(),
+            space::horizontal(),
             nav_items,
-            horizontal_space(),
+            space::horizontal(),
             status_indicator,
         ]
         .spacing(10)

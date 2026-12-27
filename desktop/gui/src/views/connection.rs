@@ -1,8 +1,6 @@
 //! Connection view - main dashboard
 
-use iced::widget::{
-    button, column, container, horizontal_space, pick_list, row, text, vertical_space,
-};
+use iced::widget::{button, column, container, pick_list, row, space, text};
 use iced::{Element, Length};
 
 use etphonehome_common::ConnectionState;
@@ -123,18 +121,18 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
 
     let content = column![
         title,
-        vertical_space().height(20),
+        space::vertical().height(20),
         profile_row,
-        vertical_space().height(10),
+        space::vertical().height(10),
         button_row,
-        vertical_space().height(20),
+        space::vertical().height(20),
         status,
-        vertical_space().height(30),
+        space::vertical().height(30),
         text("Statistics").size(20),
-        vertical_space().height(10),
+        space::vertical().height(10),
         stats_row,
-        vertical_space().height(30),
-        row![auto_reconnect_btn, horizontal_space(),],
+        space::vertical().height(30),
+        row![auto_reconnect_btn, space::horizontal(),],
     ]
     .spacing(5)
     .padding(10);

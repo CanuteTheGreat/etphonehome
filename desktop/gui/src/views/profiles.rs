@@ -1,6 +1,6 @@
 //! Profiles view - profile management
 
-use iced::widget::{button, column, container, row, scrollable, text, text_input, vertical_space};
+use iced::widget::{button, column, container, row, scrollable, space, text, text_input};
 use iced::{Element, Length};
 
 use etphonehome_common::{ConnectionType, Profile};
@@ -93,7 +93,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
 
         let content = column![
             row![title, button(text("")).width(Length::Fill), create_btn],
-            vertical_space().height(20),
+            space::vertical().height(20),
             profile_list,
         ]
         .spacing(10)
@@ -218,27 +218,27 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
 
     let mut content_items: Vec<Element<'static, Message>> = vec![
         title.into(),
-        vertical_space().height(20).into(),
+        space::vertical().height(20).into(),
         name_input.into(),
-        vertical_space().height(10).into(),
+        space::vertical().height(10).into(),
         conn_type_input.into(),
-        vertical_space().height(10).into(),
+        space::vertical().height(10).into(),
     ];
 
     if let Some(host) = host_input {
         content_items.push(host.into());
-        content_items.push(vertical_space().height(10).into());
+        content_items.push(space::vertical().height(10).into());
     }
 
     if let Some(addr) = address_input {
         content_items.push(addr.into());
-        content_items.push(vertical_space().height(10).into());
+        content_items.push(space::vertical().height(10).into());
     }
 
     content_items.push(port_input.into());
-    content_items.push(vertical_space().height(10).into());
+    content_items.push(space::vertical().height(10).into());
     content_items.push(description_input.into());
-    content_items.push(vertical_space().height(20).into());
+    content_items.push(space::vertical().height(20).into());
     content_items.push(row![save_btn, cancel_btn].spacing(10).into());
 
     let content = column(content_items).spacing(5).padding(10);

@@ -1,6 +1,6 @@
 //! Logs view - connection log viewer
 
-use iced::widget::{button, column, container, row, scrollable, text, vertical_space};
+use iced::widget::{button, column, container, row, scrollable, space, text};
 use iced::{Element, Length};
 
 use etphonehome_common::LogLevel;
@@ -81,7 +81,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
 
     let content = column![
         header,
-        vertical_space().height(10),
+        space::vertical().height(10),
         container(log_content)
             .width(Length::Fill)
             .height(Length::Fill)

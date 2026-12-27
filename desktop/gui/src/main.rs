@@ -26,12 +26,13 @@ fn main() -> iced::Result {
     log::info!("Starting ET Phone Home GUI");
 
     iced::application(
-        "ET Phone Home",
+        EtPhoneHomeApp::new,
         EtPhoneHomeApp::update,
         EtPhoneHomeApp::view,
     )
+    .title("ET Phone Home")
     .subscription(EtPhoneHomeApp::subscription)
     .theme(EtPhoneHomeApp::theme)
     .window_size((800.0, 600.0))
-    .run_with(EtPhoneHomeApp::new)
+    .run()
 }

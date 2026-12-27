@@ -615,14 +615,29 @@ no_service_within 10 || fail "root mode: service still running after Stop"
 # google_apis images grant root to the adb shell only. Bridge it: `tun-pipe su-serve` runs as
 # root (adb root, SELinux permissive) and /system/xbin/su becomes a shim that forwards
 # `su -c <cmd>` (stdio + exit code) to it. The app then really creates the tun, turns on
-# ip_forward, adds MASQUERADE and runs the root helper. Setup trouble (no writable /system on
-# this image, no x86 helper) skips the phase with a message; once su works, everything is asserted.
+# ip_forward, adds MASQUERADE and runs the root helper. Recent images need
+# a reboot to activate overlayfs before the second remount can write.
+prepare_system() {
+  adb root >/dev/null 2>&1
+  adb wait-for-device || return 1
+  [ "$(adb shell id -u | tr -d '\r')" = 0 ] || return 1
+  adb remount >"$LOG/remount.log" 2>&1
+  if grep -qi 'reboot' "$LOG/remount.log"; then
+    adb reboot || return 1
+    adb wait-for-device || return 1
+    until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done
+    adb root >/dev/null 2>&1
+    adb wait-for-device || return 1
+    adb remount >>"$LOG/remount.log" 2>&1 || return 1
+    adb shell wm dismiss-keyguard
+    phone_has_network 60 || return 1
+  fi
+  adb shell 'mkdir -p /system/xbin && touch /system/xbin/.rw'
+}
 ABI=$(adb shell getprop ro.product.cpu.abi | tr -d '\r')
 SUOK=0
 if unzip -p "$APK" "lib/$ABI/libtun_pipe.so" >"$LOG/tp" 2>/dev/null && [ -s "$LOG/tp" ]; then
-  adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
-  if [ "$(adb shell id -u | tr -d '\r')" = 0 ] && adb remount >"$LOG/remount.log" 2>&1 \
-      && adb shell touch /system/xbin/.rw 2>/dev/null; then
+  if prepare_system; then
     adb shell rm -f /system/xbin/.rw
     adb push "$LOG/tp" /data/local/tmp/tp >/dev/null && adb shell chmod 755 /data/local/tmp/tp
     adb shell 'cp /system/xbin/su /data/local/tmp/su.orig 2>/dev/null; true'
@@ -634,12 +649,12 @@ if unzip -p "$APK" "lib/$ABI/libtun_pipe.so" >"$LOG/tp" 2>/dev/null && [ -s "$LO
     # The shim and the bridge must round-trip a command and answer uid=0 (the app's own use is asserted below).
     SUID=$(adb shell "/system/xbin/su -c id" 2>&1 | tr -d '\r')
     if grep -q "uid=0" <<<"$SUID"; then SUOK=1; pass "kernel NAT: the su bridge answers uid=0 ($SUID)"; else
-      echo "su bridge self-check: $SUID"; adb shell cat /data/local/tmp/su-serve.log; fi
+      fail "su bridge self-check: $SUID"; adb shell cat /data/local/tmp/su-serve.log; fi
   else
-    echo "SKIP: kernel NAT phase: no writable /system on this image ($(tr '\n' ' ' <"$LOG/remount.log"))"
+    fail "kernel NAT phase: no writable /system on this image ($(tr '\n' ' ' <"$LOG/remount.log"))"
   fi
 else
-  echo "SKIP: kernel NAT phase: no lib/$ABI/libtun_pipe.so in the APK"
+  fail "kernel NAT phase: no lib/$ABI/libtun_pipe.so in the APK"
 fi
 if [ "$SUOK" = 1 ]; then
   launch
@@ -692,7 +707,7 @@ if [ "$SUOK" = 1 ]; then
   [ "${LEFT:-0}" = 0 ] && pass "kernel NAT: teardown left no MASQUERADE rule" || fail "kernel NAT: $LEFT MASQUERADE rule(s) left after Stop"
 fi
 if [ "$ABI" != "" ] && [ -n "$(adb shell 'ls /data/local/tmp/tp 2>/dev/null' | tr -d '\r')" ]; then
-  adb shell 'pkill -f "tp su-serve"; rm -f /data/local/tmp/su.sock /data/local/tmp/tp'
+  adb shell 'pkill -f "[t]p su-serve"; rm -f /data/local/tmp/su.sock /data/local/tmp/tp'
   adb shell 'if [ -f /data/local/tmp/su.orig ]; then cp /data/local/tmp/su.orig /system/xbin/su; else rm -f /system/xbin/su; fi'
   adb unroot >/dev/null 2>&1; sleep 3; adb wait-for-device
 fi

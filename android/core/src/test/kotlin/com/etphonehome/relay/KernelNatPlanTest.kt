@@ -22,7 +22,7 @@ class KernelNatPlanTest {
         assertTrue(add.toString(), "ip rule add from 10.0.0.0/30 lookup wlan0 priority ${KernelNatPlan.RULE_PRIORITY}" in add)
         val del = KernelNatPlan.disable(named).map { it.toString() }
         assertTrue(del.toString(), "ip rule del from 10.0.0.0/30 lookup wlan0 priority ${KernelNatPlan.RULE_PRIORITY}" in del)
-        assertNotNull(KernelNatPlan.validate(named.copy(upstreamTableName = "wlan0; id")))
+        assertEquals("upstreamTableName is not a plain table name", KernelNatPlan.validate(named.copy(upstreamTableName = "wlan0; id")))
     }
 
     @Test

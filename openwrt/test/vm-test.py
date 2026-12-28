@@ -260,10 +260,18 @@ def main():
 
         # kmod-tun (and adb for the USB leg) from the official feeds, while the WAN still routes.
         if apk:
-            rc, out = con.sh("for i in 1 2 3; do apk update && break; sleep 10; done; apk add kmod-tun mwan3", 600)
+            # The add is retried like the update: one dropped download (run 64552: wget "Operation not permitted" on
+            # kmod-tun, apk exits 1 after installing the other 23) is a feed/network hiccup, and apk add resumes
+            # with what is still missing. The result is judged by what is installed, not by one exit code.
+            rc, out = con.sh("for i in 1 2 3; do apk update && break; sleep 10; done; "
+                             "for i in 1 2 3; do apk add kmod-tun mwan3 && break; sleep 10; done; "
+                             "apk info -e kmod-tun mwan3 | wc -l | grep -qx 2", 600)
         else:
-            rc, out = con.sh("for i in 1 2 3; do opkg update && break; sleep 10; done; opkg install kmod-tun mwan3", 600)
-        check(rc == 0, "kmod-tun and mwan3 installed from the OpenWrt feeds (no adb package: built-in ADB host)", out[-800:])
+            rc, out = con.sh("for i in 1 2 3; do opkg update && break; sleep 10; done; "
+                             "for i in 1 2 3; do opkg install kmod-tun mwan3 && break; sleep 10; done; "
+                             "opkg list-installed kmod-tun mwan3 | wc -l | grep -qx 2", 600)
+        check(rc == 0, "kmod-tun and mwan3 installed from the OpenWrt feeds (no adb package: built-in ADB host)",
+              "\n".join(l for l in out.splitlines() if not l.lstrip().startswith("* add alternative"))[-1500:])
         # mwan3 starts with a config for wan/wan6 only; it gets switched on for the phone later.
         con.sh("/etc/init.d/mwan3 stop; /etc/init.d/mwan3 disable", 120)
 

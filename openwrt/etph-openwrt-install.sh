@@ -17,6 +17,21 @@ TAG=
 
 die() { echo "etph-install: $*" >&2; exit 1; }
 
+# A router's package feed (downloads.openwrt.org, behind a CDN) now and then breaks a download off: opkg/apk then
+# exit non-zero in the middle of an install and say nothing a user can act on. Retry the feed steps, and when they
+# still fail say what happened and that the same command can simply be run again (both package managers continue with
+# what is still missing; nothing of ETPH is installed before kmod-tun is).
+pm_retry() { # pm_retry <command...>: up to 3 tries
+	_n=1
+	while ! "$@"; do
+		[ "$_n" -lt 3 ] || return 1
+		echo "etph-install: '$*' failed (try $_n of 3), trying again in ${ETPH_RETRY_SLEEP:-10} s" >&2
+		sleep "${ETPH_RETRY_SLEEP:-10}"
+		_n=$((_n + 1))
+	done
+}
+feed_die() { die "$1 failed 3 times: the router could not download from the OpenWrt package feed (no internet, or the mirror broke the download off). Nothing of ETPH is installed yet. Run the same command again, it continues where it stopped."; }
+
 # The tag and the architecture end up in file names and URLs: letters, digits and . + _ - only.
 safe() { case "$1" in ''|*[!0-9A-Za-z.+_-]*) return 1 ;; esac; }
 
@@ -65,9 +80,9 @@ trap cleanup EXIT
 if command -v apk >/dev/null 2>&1; then
 	PKG=etph-${VER}_$ARCH.apk
 	LUCIPKG=luci-app-etph-${VER}_noarch.apk
-	apk update
+	pm_retry apk update || feed_die "apk update"
 	EXTRA=kmod-tun
-	apk add $EXTRA
+	pm_retry apk add $EXTRA || feed_die "apk add $EXTRA"
 	wget -q -O "$PKG" "$DL/$PKG" || die "no ETPH package for $ARCH in $TAG (see $SITE)"
 	verify "$PKG"
 	FILES=$PKG
@@ -84,9 +99,9 @@ if command -v apk >/dev/null 2>&1; then
 else
 	PKG=etph_${VER}_$ARCH.ipk
 	LUCIPKG=luci-app-etph_${VER}_all.ipk
-	opkg update
+	pm_retry opkg update || feed_die "opkg update"
 	EXTRA=kmod-tun
-	opkg install $EXTRA
+	pm_retry opkg install $EXTRA || feed_die "opkg install $EXTRA"
 	wget -q -O "$PKG" "$DL/$PKG" || die "no ETPH package for $ARCH in $TAG (see $SITE)"
 	verify "$PKG"
 	FILES=$PWD/$PKG

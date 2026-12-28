@@ -30,6 +30,11 @@ EOS
 cat > "$T/bin/opkg" <<'EOS'
 #!/bin/sh
 echo "$0 $*" >> "$STUB_LOG"
+# STUB_FEED_FAILS=N: the first N "install kmod-tun" calls break off like a dropped feed download.
+if [ "$1 $2" = "install kmod-tun" ] && [ -n "${STUB_FEED_FAILS:-}" ]; then
+	c=$(cat "$STUB_LOG.feed" 2>/dev/null || echo 0); echo $((c + 1)) > "$STUB_LOG.feed"
+	[ "$c" -lt "$STUB_FEED_FAILS" ] && { echo "Collected errors: * opkg_download: Failed to download" >&2; exit 255; }
+fi
 exit 0
 EOS
 # apk variant: a second bin dir that has an apk (the installer picks apk when it exists).
@@ -101,6 +106,16 @@ out=$(env PATH="$T/apkbin:$PATH" STUB_SITE="$T/site" STUB_LOG="$T/log" STUB_LATE
 	ETPH_OPENWRT_RELEASE="$T/openwrt_release" ETPH_WORKDIR="$T/work" sh "$INSTALLER" v9.9.9 --no-luci 2>&1); rc=$?
 if [ $rc -ne 0 ] && ! grep -q 'apk add --allow' "$T/log"; then ok "apk: tampered package is refused"; else bad "apk: tampered package is refused (rc=$rc: $out)"; fi
 (cd "$S" && sha256sum etph_9.9.9-r1_mipsel_24kc.ipk luci-app-etph_9.9.9-r1_all.ipk > SHA256SUMS)
+
+# A feed download that breaks off is retried; a feed that stays broken is reported in words and nothing of ETPH is installed.
+rm -f "$T/log.feed"
+out=$(env PATH="$T/bin:$PATH" STUB_SITE="$T/site" STUB_LOG="$T/log" STUB_LATEST=v9.9.9 STUB_FEED_FAILS=2 ETPH_RETRY_SLEEP=0 ETPH_DOWNLOAD_BASE=https://dl.invalid/etph \
+	ETPH_OPENWRT_RELEASE="$T/openwrt_release" ETPH_WORKDIR="$T/work" sh "$INSTALLER" v9.9.9 --no-luci 2>&1); rc=$?
+if [ $rc -eq 0 ] && [ "$(cat "$T/log.feed")" = 3 ]; then ok "feed hiccup: kmod-tun is retried and the install goes through"; else bad "feed hiccup retried (rc=$rc: $out)"; fi
+rm -f "$T/log.feed"; : > "$T/log"
+out=$(env PATH="$T/bin:$PATH" STUB_SITE="$T/site" STUB_LOG="$T/log" STUB_LATEST=v9.9.9 STUB_FEED_FAILS=99 ETPH_RETRY_SLEEP=0 ETPH_DOWNLOAD_BASE=https://dl.invalid/etph \
+	ETPH_OPENWRT_RELEASE="$T/openwrt_release" ETPH_WORKDIR="$T/work" sh "$INSTALLER" v9.9.9 --no-luci 2>&1); rc=$?
+if [ $rc -ne 0 ] && ! installed && echo "$out" | grep -q 'Run the same command again'; then ok "dead feed: says so, says to run it again, installs nothing"; else bad "dead feed message (rc=$rc: $out)"; fi
 
 # Unsafe tags are refused before any download.
 for t in 'v1/../../x' 'v1;id' 'v1 2' 'vx'; do

@@ -12,6 +12,13 @@ on:
     branches: [main]
     paths:
       - 'android/**'
+      # everything the job builds and runs: the desktop client and the root helper (tun-pipe, packed into the APK).
+      # Run 64064 on 1a5a0152 never started because a change under desktop/tun-pipe matched no path here.
+      - 'desktop/**'
+      - 'protocol/**'
+      - '.forgejo/scripts/build-tun-pipe-android.sh'
+      - '.forgejo/scripts/build-linux-release.sh'
+      - '.forgejo/scripts/ci-debug-sign-apk.sh'
       - '.forgejo/scripts/android-emulator-e2e.sh'
       - '.forgejo/scripts/wait-for-capacity.sh'
       - '.forgejo/scripts/setup-android-sdk.sh'

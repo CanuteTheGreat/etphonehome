@@ -11,7 +11,13 @@ object UpstreamDiscovery {
     /** A public address that is never the phone's own tunnel subnet. */
     const val PROBE_ADDRESS = "1.1.1.1"
 
-    data class Upstream(val interfaceName: String, val table: Int?)
+    /**
+     * [table] is the numeric policy-routing table; [tableName] is set when `ip` printed a NAME instead
+     * (Android 14+ prints `table wlan0`, resolved through its rt_tables file): `ip rule ... lookup <name>`
+     * takes it as is. Without it root mode added no "from tunnel subnet" rule and the tunnel's traffic
+     * fell through to "unreachable" (emulator API 36, run 64707).
+     */
+    data class Upstream(val interfaceName: String, val table: Int?, val tableName: String? = null)
 
     private val IFACE = Regex("^[A-Za-z0-9_.-]{1,15}$")
 
@@ -26,8 +32,10 @@ object UpstreamDiscovery {
         val tokens = line.split(Regex("\\s+"))
         val dev = tokens.getOrNull(tokens.indexOf("dev") + 1)?.takeIf { tokens.contains("dev") } ?: return null
         if (!IFACE.matches(dev) || dev == tunInterface || dev == "lo") return null
-        val table = tokens.getOrNull(tokens.indexOf("table") + 1)?.takeIf { tokens.contains("table") }?.toIntOrNull()
-        return Upstream(dev, table?.takeIf { it in 1..0x7fffffff })
+        val raw = tokens.getOrNull(tokens.indexOf("table") + 1)?.takeIf { tokens.contains("table") }
+        val table = raw?.toIntOrNull()
+        val name = raw?.takeIf { table == null && KernelNatPlan.TABLE_NAME.matches(it) }
+        return Upstream(dev, table?.takeIf { it in 1..0x7fffffff }, name)
     }
 
     /** Asks the kernel (as root) and parses the answer; null when it can't be determined. */

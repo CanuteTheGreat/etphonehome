@@ -60,8 +60,8 @@ class RootNatSession private constructor(
         if (closed.get()) return false
         val up = UpstreamDiscovery.discover(exec, tun.tunInterface) ?: return false
         val cur = nat
-        if (up.interfaceName == cur.upstreamInterface && up.table == cur.upstreamTable) return false
-        val next = cur.copy(upstreamInterface = up.interfaceName, upstreamTable = up.table)
+        if (up.interfaceName == cur.upstreamInterface && up.table == cur.upstreamTable && up.tableName == cur.upstreamTableName) return false
+        val next = cur.copy(upstreamInterface = up.interfaceName, upstreamTable = up.table, upstreamTableName = up.tableName)
         // No separate validate(): discovery only yields plain names, and the plan itself throws
         // (before any command runs) on a bad value, which the caller's watch loop logs and retries.
         if (PlanRunner.enable(next, exec) is PlanRunner.Outcome.Failed) {
@@ -138,7 +138,7 @@ class RootNatSession private constructor(
             fun forgetState() { cfg.stateFile?.delete() }
 
             val tunP = TunDevicePlan.Params(cfg.tunInterface, cfg.subnet, cfg.phoneAddress, cfg.mtu)
-            val natP = KernelNatPlan.Params(cfg.tunInterface, cfg.subnet, up.interfaceName, up.table, previous)
+            val natP = KernelNatPlan.Params(cfg.tunInterface, cfg.subnet, up.interfaceName, up.table, up.tableName, previous)
             (TunDevicePlan.validate(tunP) ?: KernelNatPlan.validate(natP))?.let { forgetState(); return Start.Unavailable(it) }
 
             (PlanRunner.enableTun(tunP, exec) as? PlanRunner.Outcome.Failed)?.let {

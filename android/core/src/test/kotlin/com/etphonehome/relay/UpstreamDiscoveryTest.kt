@@ -13,9 +13,9 @@ class UpstreamDiscoveryTest {
     }
 
     @Test
-    fun namedTableIsNotUsedAsNumber() {
+    fun namedTableIsKeptAsNameNotNumber() {
         val u = UpstreamDiscovery.parse("1.1.1.1 via 192.168.1.1 dev wlan0 table wlan0 src 192.168.1.50", "etph0")
-        assertEquals(UpstreamDiscovery.Upstream("wlan0", null), u)
+        assertEquals(UpstreamDiscovery.Upstream("wlan0", null, "wlan0"), u)
     }
 
     @Test

@@ -262,6 +262,52 @@ text_of() { # id -> text; scrolls down when the view is off screen (WiFi mode's 
   done
   return 1
 }
+# A switch is set to a wanted state by READING it, never by a blind tap: a tap that did not register (a slow
+# emulator) or a state left over from the phase before turned "on" into "off" and the kernel NAT phase then ran
+# with Root mode off (run 64707, API 34: no Path line at all).
+switch_state() { # id -> on|off (scrolls like text_of), non-zero when not found
+  local i st
+  for i in 0 1 2 3 4 5; do
+    dump
+    st=$(python3 - "$LOG/ui.xml" "$PKG" "$1" <<'PY'
+import sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except ET.ParseError:
+    sys.exit(1)
+for n in root.iter("node"):
+    if n.get("package") == sys.argv[2] and (n.get("resource-id") or "").endswith(":id/" + sys.argv[3]):
+        print("on" if n.get("checked") == "true" else "off"); sys.exit(0)
+sys.exit(1)
+PY
+) && { echo "$st"; return 0; }
+    if [ "$i" -lt 2 ]; then adb shell input swipe 540 1500 540 900 200; else adb shell input swipe 540 900 540 1700 200; fi
+    sleep 1
+  done
+  return 1
+}
+set_switch() { # id on|off
+  local st _
+  for _ in 1 2 3; do
+    st=$(switch_state "$1") || return 1
+    [ "$st" = "$2" ] && return 0
+    tap "$1" || return 1
+    sleep 2
+  done
+  [ "$(switch_state "$1")" = "$2" ]
+}
+# The Wi-Fi panel fills in after the radio tap (run 64707, API 36: both the token and the "Pro required" note were
+# empty one second after the tap, so the upgrade check read '' as "token lost"). Wait for the token OR the Pro note.
+wifi_token_wait() {
+  local t _
+  for _ in $(seq 1 10); do
+    t=$(text_of wifiIpText | grep -o 'Auth Token: [^ ]*' | head -1 | cut -d' ' -f3)
+    [ -n "$t" ] && { echo "$t"; return 0; }
+    [ -n "$(text_of proRequiredText)" ] && return 0
+    sleep 3
+  done
+  return 0
+}
 launch() { adb shell am start -W -n "$ACT" >/dev/null; sleep 2; }
 # Test builds only (-PbillingTestHooks=true): force Pro (true), Free (false) or ask Play (clear).
 pro_hook() { adb shell am broadcast -n "$PKG/com.etphonehome.billing.TestHookReceiver" --es pro "$1" >/dev/null 2>&1; sleep 2; }
@@ -383,7 +429,7 @@ if [ -n "$PREV_APK" ]; then
     # pairing token to compare; a plain release ignores the broadcast and stays Free (see OLDPRO below).
     pro_hook true
     launch; tap radioWifi; sleep 1
-    TOK1=$(text_of wifiIpText | grep -o 'Auth Token: [^ ]*' | head -1 | cut -d' ' -f3)
+    TOK1=$(wifi_token_wait)
     # Since 0.9.0 the Wi-Fi token panel is Pro-only, and a release APK has no test hook to
     # make it Pro: a free previous release shows the Pro panel and never creates a token.
     OLDPRO=
@@ -393,7 +439,7 @@ if [ -n "$PREV_APK" ]; then
       # Wi-Fi (and its token panel) is Pro since 0.9.0: look at the token as a Pro user would.
       pro_hook true
       launch; tap radioWifi; sleep 1
-      TOK2=$(text_of wifiIpText | grep -o 'Auth Token: [^ ]*' | head -1 | cut -d' ' -f3)
+      TOK2=$(wifi_token_wait)
       pro_hook clear
       pass "upgrade in place: $OLDV -> $NEWV installed over the previous release (adb install -r)"
       if [ "$HAS_WIFI" = 1 ] && [ -n "$OLDPRO" ]; then
@@ -593,7 +639,7 @@ client_stop
 # line: a silent fallback would look like kernel NAT), and still give the desktop real internet.
 # Kernel NAT itself needs a rooted device; if an image does grant su, the line says kernel NAT.
 launch
-tap rootModeSwitch || fail "root mode: switch not found"
+set_switch rootModeSwitch on || fail "root mode: switch not found"
 adb logcat -c
 start_mode radioUsb
 wait_log "USB server listening" 20
@@ -616,7 +662,7 @@ tap stopButton
 wait_iface_gone 15 || fail "root mode: tunnel still up after Stop"
 client_stop
 launch
-tap rootModeSwitch || fail "root mode: switch not found to turn it off"
+set_switch rootModeSwitch off || fail "root mode: switch not found to turn it off"
 no_service_within 10 || fail "root mode: service still running after Stop"
 
 # --- Kernel NAT for real: give the app uid a working `su` ---------------------------------
@@ -675,7 +721,7 @@ else
 fi
 if [ "$SUOK" = 1 ]; then
   launch
-  tap rootModeSwitch || fail "kernel NAT: switch not found"
+  set_switch rootModeSwitch on || fail "kernel NAT: switch not found"
   adb logcat -c
   start_mode radioUsb
   wait_log "USB server listening" 20
@@ -717,7 +763,7 @@ if [ "$SUOK" = 1 ]; then
   wait_iface_gone 15 || fail "kernel NAT: tunnel still up after Stop"
   client_stop
   launch
-  tap rootModeSwitch || fail "kernel NAT: switch not found to turn it off"
+  set_switch rootModeSwitch off || fail "kernel NAT: switch not found to turn it off"
   no_service_within 10 || fail "kernel NAT: service still running after Stop"
   # Teardown must leave no rule behind: ip_forward restored and no MASQUERADE left from the session.
   LEFT=$(adb shell "iptables -t nat -S POSTROUTING 2>/dev/null | grep -c MASQUERADE" | tr -d '\r')

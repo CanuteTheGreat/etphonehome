@@ -46,9 +46,12 @@ object KernelNatPlan {
         val subnet: String,
         val upstreamInterface: String,
         val upstreamTable: Int? = null,
+        /** The table's name when `ip route get` printed one instead of a number (Android 14+: `wlan0`). */
+        val upstreamTableName: String? = null,
         val previousIpForward: String = "0",
     )
 
+    val TABLE_NAME = Regex("^[A-Za-z][A-Za-z0-9_.-]{0,30}$")
     private val IFACE = Regex("^[A-Za-z0-9_.-]{1,15}$")
     private val CIDR = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})/(\\d{1,2})$")
 
@@ -69,6 +72,7 @@ object KernelNatPlan {
         if (host != 0L) return "subnet has host bits set"
         if (octets[0] == 0 || octets[0] == 127 || octets[0] >= 224) return "subnet is not a unicast private-style range"
         if (p.upstreamTable != null && p.upstreamTable !in 1..0x7fffffff) return "upstreamTable out of range"
+        if (p.upstreamTableName != null && !TABLE_NAME.matches(p.upstreamTableName)) return "upstreamTableName is not a plain table name"
         if (p.previousIpForward != "0" && p.previousIpForward != "1") return "previousIpForward must be 0 or 1"
         return null
     }
@@ -79,6 +83,8 @@ object KernelNatPlan {
         return Step(listOf("sh", "-c",
             "iptables -w $t-S $parent 2>/dev/null | while read -r a r; do case \"\$r\" in *\"-j $chain\") iptables -w $t-D \$r;; esac; done; true"), true)
     }
+
+    private fun lookupTable(p: Params): String? = p.upstreamTable?.toString() ?: p.upstreamTableName
 
     private fun check(p: Params) = validate(p)?.let { throw IllegalArgumentException(it) }
 
@@ -116,8 +122,8 @@ object KernelNatPlan {
         }
         steps += ipt("-t", "mangle", "-I", "FORWARD", "1", "-j", MSS_CHAIN, ignore = true)
         steps += Step(listOf("ip", "rule", "add", "to", p.subnet, "lookup", "main", "priority", RETURN_RULE_PRIORITY.toString()))
-        if (p.upstreamTable != null) {
-            steps += Step(listOf("ip", "rule", "add", "from", p.subnet, "lookup", p.upstreamTable.toString(), "priority", RULE_PRIORITY.toString()))
+        lookupTable(p)?.let { t ->
+            steps += Step(listOf("ip", "rule", "add", "from", p.subnet, "lookup", t, "priority", RULE_PRIORITY.toString()))
         }
         return steps
     }
@@ -134,8 +140,8 @@ object KernelNatPlan {
         steps += sweep("mangle", "FORWARD", MSS_CHAIN)
         steps += Step(listOf("sh", "-c", "for i in 1 2 3 4 5 6 7 8; do ip rule del priority $RULE_PRIORITY 2>/dev/null || break; done; true"), true)
         steps += Step(listOf("sh", "-c", "for i in 1 2 3 4 5 6 7 8; do ip rule del priority $RETURN_RULE_PRIORITY 2>/dev/null || break; done; true"), true)
-        if (p.upstreamTable != null) {
-            steps += Step(listOf("ip", "rule", "del", "from", p.subnet, "lookup", p.upstreamTable.toString(), "priority", RULE_PRIORITY.toString()), true)
+        lookupTable(p)?.let { t ->
+            steps += Step(listOf("ip", "rule", "del", "from", p.subnet, "lookup", t, "priority", RULE_PRIORITY.toString()), true)
         }
         steps += ipt("-t", "mangle", "-D", "FORWARD", "-j", MSS_CHAIN, ignore = true)
         steps += ipt("-t", "mangle", "-F", MSS_CHAIN, ignore = true)

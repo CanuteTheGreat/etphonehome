@@ -14,6 +14,18 @@ class KernelNatPlanTest {
     fun validParamsPass() = assertNull(KernelNatPlan.validate(p))
 
     @Test
+    fun aNamedUpstreamTableGetsTheSameRuleAsANumberedOne() {
+        // Android 14+ prints `table wlan0`: without this rule the tunnel's traffic hit "unreachable" (emulator API 36).
+        val named = p.copy(upstreamTable = null, upstreamTableName = "wlan0")
+        assertNull(KernelNatPlan.validate(named))
+        val add = KernelNatPlan.enable(named).map { it.toString() }
+        assertTrue(add.toString(), "ip rule add from 10.0.0.0/30 lookup wlan0 priority ${KernelNatPlan.RULE_PRIORITY}" in add)
+        val del = KernelNatPlan.disable(named).map { it.toString() }
+        assertTrue(del.toString(), "ip rule del from 10.0.0.0/30 lookup wlan0 priority ${KernelNatPlan.RULE_PRIORITY}" in del)
+        assertNotNull(KernelNatPlan.validate(named.copy(upstreamTableName = "wlan0; id")))
+    }
+
+    @Test
     fun boundaryAndRealisticValuesAreAccepted() {
         for (subnet in listOf("10.0.0.0/8", "10.0.0.0/30", "10.0.0.4/30", "10.0.0.8/30", "192.168.1.0/24", "172.16.0.0/12", "10.255.0.0/16", "223.0.0.0/8")) {
             assertNull(subnet, KernelNatPlan.validate(p.copy(subnet = subnet)))

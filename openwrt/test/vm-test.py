@@ -149,6 +149,75 @@ class Console:
         return rc, out.replace("\r", "").strip("\n")
 
 
+class FeedCache(http.server.BaseHTTPRequestHandler):
+    """The OpenWrt package feed as the VM sees it: a caching, retrying proxy on the runner (VM: http://10.0.2.2:PORT/...).
+
+    What is tested here is OUR package against OpenWrt, not the reliability of downloads.openwrt.org and the QEMU user network: a download that
+    breaks off (runs 64552 on 25.12, 64956 on 24.10: kmod-tun / kmod-ipt-conntrack cut off) failed the whole job although nothing of ours was
+    involved. The proxy fetches each file once from the real feed with patient retries, keeps it in a cache directory (kept between runs when the
+    runner allows it), and hands out whole files. Package indexes and packages are still verified by opkg/apk themselves (usign signature of the
+    index, hashes inside it), so serving them over plain http from here weakens nothing. A file that cannot be fetched after all retries is a 502
+    with the reason, and the check says so instead of a cut-off opkg tail."""
+    upstream = "https://downloads.openwrt.org"
+    cache = "/tmp/owrt-feed-cache"
+    stats = {"hit": 0, "fetched": 0, "retries": 0, "failed": []}
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        import urllib.request
+        rel = self.path.split("?")[0].lstrip("/")
+        if ".." in rel.split("/") or not rel:
+            self.send_error(400)
+            return
+        path = os.path.join(self.cache, rel)
+        if not os.path.exists(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            err = None
+            for attempt in range(1, 7):
+                try:
+                    with urllib.request.urlopen(f"{self.upstream}/{rel}", timeout=60) as r, open(path + ".part", "wb") as f:
+                        shutil.copyfileobj(r, f)
+                    os.replace(path + ".part", path)
+                    FeedCache.stats["fetched"] += 1
+                    err = None
+                    break
+                except Exception as e:  # HTTPError 404 is final, the rest is retried
+                    err = e
+                    if getattr(e, "code", 0) in (403, 404):
+                        break
+                    FeedCache.stats["retries"] += 1
+                    time.sleep(attempt * 5)
+            if err is not None:
+                FeedCache.stats["failed"].append(f"{rel}: {err}")
+                self.send_error(404 if getattr(err, "code", 0) == 404 else 502, str(err)[:200])
+                return
+        else:
+            FeedCache.stats["hit"] += 1
+        size = os.path.getsize(path)
+        self.send_response(200)
+        self.send_header("Content-Length", str(size))
+        self.end_headers()
+        with open(path, "rb") as f:
+            shutil.copyfileobj(f, self.wfile)
+
+
+def point_feeds(con, feed):
+    """Rewrite the VM's feed lists (opkg: /etc/opkg/distfeeds.conf, apk: /etc/apk/repositories.d/*.list and /etc/apk/repositories) to the cache.
+    -> (rc, the feed lines now in effect); rc != 0 when no feed file was found at all."""
+    return con.sh("for f in /etc/opkg/distfeeds.conf /etc/apk/repositories /etc/apk/repositories.d/*.list; do [ -f $f ] && "
+                  "sed -i 's#https://downloads.openwrt.org#" + feed + "#g' $f && cat $f; done; true", 30)
+
+
+def serve_feed(cache_dir):
+    FeedCache.cache = cache_dir
+    os.makedirs(cache_dir, exist_ok=True)
+    httpd = http.server.ThreadingHTTPServer(("0.0.0.0", 0), FeedCache)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return httpd, httpd.server_address[1]
+
+
 def serve_dir(directory, addr, port):
     handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=directory, **k)
     httpd = http.server.ThreadingHTTPServer((addr, port), handler)
@@ -259,10 +328,13 @@ def main():
         check("default via" in out, "VM booted with a WAN (QEMU user net) for package downloads", out)
 
         # kmod-tun (and adb for the USB leg) from the official feeds, while the WAN still routes.
+        # The feeds come through the runner's caching proxy (see FeedCache): the VM's own feed lists are pointed at it, nothing else changes.
+        _, feed_port = serve_feed(os.environ.get("ETPH_FEED_CACHE", os.path.join(a.work, "feed-cache")))
+        feed = f"http://10.0.2.2:{feed_port}"
+        rc, out = point_feeds(con, feed)
+        check(feed in out and "https://downloads.openwrt.org" not in out, "package feeds of the VM point at the runner's feed cache", out)
+        # Still retried in the guest like a user would (the installer does the same); the result is judged by what is installed.
         if apk:
-            # The add is retried like the update: one dropped download (run 64552: wget "Operation not permitted" on
-            # kmod-tun, apk exits 1 after installing the other 23) is a feed/network hiccup, and apk add resumes
-            # with what is still missing. The result is judged by what is installed, not by one exit code.
             rc, out = con.sh("for i in 1 2 3; do apk update && break; sleep 10; done; "
                              "for i in 1 2 3; do apk add kmod-tun mwan3 && break; sleep 10; done; "
                              "apk info -e kmod-tun mwan3 | wc -l | grep -qx 2", 600)
@@ -270,8 +342,11 @@ def main():
             rc, out = con.sh("for i in 1 2 3; do opkg update && break; sleep 10; done; "
                              "for i in 1 2 3; do opkg install kmod-tun mwan3 && break; sleep 10; done; "
                              "opkg list-installed kmod-tun mwan3 | wc -l | grep -qx 2", 600)
+        log(f"feed cache: {FeedCache.stats['fetched']} fetched, {FeedCache.stats['hit']} from cache, {FeedCache.stats['retries']} retries")
+        why = [l for l in out.splitlines() if any(k in l for k in ("rror", "Failed", "failed", "Collected", "wget", "Cannot", "not found"))]
         check(rc == 0, "kmod-tun and mwan3 installed from the OpenWrt feeds (no adb package: built-in ADB host)",
-              "\n".join(l for l in out.splitlines() if not l.lstrip().startswith("* add alternative"))[-1500:])
+              "; ".join(FeedCache.stats["failed"][:3]) + " | " + " / ".join(why[-6:]) + " | tail: "
+              + "\n".join(l for l in out.splitlines() if not l.lstrip().startswith("* add alternative"))[-600:])
         # mwan3 starts with a config for wan/wan6 only; it gets switched on for the phone later.
         con.sh("/etc/init.d/mwan3 stop; /etc/init.d/mwan3 disable", 120)
 

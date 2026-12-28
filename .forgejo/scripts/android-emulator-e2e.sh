@@ -1005,6 +1005,9 @@ if [ "$HAS_WIFI" = 1 ]; then
     if wait_iface 30; then
       wait_log "TLS handshake complete: TLSv1.3" 5 && pass "WiFi: TLS 1.3 session with the app (logcat: $(adb logcat -d -s ETPhoneHome:* | grep -o 'TLS handshake complete: [^ ]* [^ ]*' | tail -1))" \
         || fail "WiFi: no TLS 1.3 on the phone"
+      # The desktop prints ENCRYPTED when its own handshake ends, which can trail the phone's logcat line on a slow
+      # emulator (run 64861, API 26: read right after the phone's line, still absent). Wait for it.
+      for _ in $(seq 1 20); do grep -q "ENCRYPTED" "$LOG/wifi.log" && break; sleep 1; done
       grep -q "ENCRYPTED" "$LOG/wifi.log" && pass "WiFi: desktop reports ENCRYPTED" || fail "WiFi: desktop not encrypted"
       traffic "WiFi+TLS"
       phone_own_http "WiFi+TLS"

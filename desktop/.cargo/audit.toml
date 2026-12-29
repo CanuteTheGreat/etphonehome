@@ -1,11 +1,15 @@
 # cargo audit settings for the desktop workspace.
 [advisories]
-# RUSTSEC-2023-0071 (rsa: "Marvin" timing side channel, no fixed version yet).
+# RUSTSEC-2023-0071 (rsa: "Marvin" timing side channel). A fixed release exists
+# since rsa 0.10.0; the port is not done yet (re-checked 2026-12-29): the
+# adb code uses rand_core 0.6 OsRng, Pkcs1v15Sign with SHA-1 and BigUint math
+# for the Android public key, which all change in 0.10 and need a test
+# against a real phone. Still not exploitable here:
 # The rsa crate is used only by the built-in ADB host (desktop/common/src/adb)
 # to sign the 20-byte random token adbd sends while a phone is being
 # connected over USB, with this device's own adb key. Nothing is ever
 # decrypted with it, and the attack needs an attacker who can request and
 # precisely time very many private-key operations; the only party that can
 # ask for a signature is the phone on the cable, a handful of times per
-# connection. Re-check when rsa ships a constant-time release, then drop this.
+# connection. Port to rsa 0.10, then drop this. Next re-check by 2027-03-31.
 ignore = ["RUSTSEC-2023-0071"]

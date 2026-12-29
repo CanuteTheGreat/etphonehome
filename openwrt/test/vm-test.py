@@ -334,6 +334,8 @@ def main():
         rc, out = point_feeds(con, feed)
         check(feed in out and "https://downloads.openwrt.org" not in out, "package feeds of the VM point at the runner's feed cache", out)
         # Still retried in the guest like a user would (the installer does the same); the result is judged by what is installed.
+        # (opkg list-installed takes ONE pattern: 'list-installed kmod-tun mwan3' listed only kmod-tun, so this check failed on every
+        # 24.10 run although both packages were installed; run 66784 serial log: Configuring kmod-tun / mwan3, then rc=1.)
         if apk:
             rc, out = con.sh("for i in 1 2 3; do apk update && break; sleep 10; done; "
                              "for i in 1 2 3; do apk add kmod-tun mwan3 && break; sleep 10; done; "
@@ -341,7 +343,7 @@ def main():
         else:
             rc, out = con.sh("for i in 1 2 3; do opkg update && break; sleep 10; done; "
                              "for i in 1 2 3; do opkg install kmod-tun mwan3 && break; sleep 10; done; "
-                             "opkg list-installed kmod-tun mwan3 | wc -l | grep -qx 2", 600)
+                             "opkg list-installed | grep -E '^(kmod-tun|mwan3) ' | wc -l | grep -qx 2", 600)
         log(f"feed cache: {FeedCache.stats['fetched']} fetched, {FeedCache.stats['hit']} from cache, {FeedCache.stats['retries']} retries")
         why = [l for l in out.splitlines() if any(k in l for k in ("rror", "Failed", "failed", "Collected", "wget", "Cannot", "not found"))]
         check(rc == 0, "kmod-tun and mwan3 installed from the OpenWrt feeds (no adb package: built-in ADB host)",

@@ -67,6 +67,7 @@ jobs:
           python3 .forgejo/scripts/check-no-internal-hosts.py
           python3 .forgejo/scripts/check-no-forced-theme.py
           python3 .forgejo/scripts/test_play_release_notes.py
+          python3 .forgejo/scripts/check-artifact-retention.py
       - name: Least-privilege gate
         run: |
           git fetch -q origin main || true

@@ -72,5 +72,6 @@ jobs:
       - uses: actions/upload-artifact@v3
         if: always()
         with:
+          retention-days: 3
           name: help-after
           path: help-after.csv

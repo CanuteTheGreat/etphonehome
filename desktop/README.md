@@ -79,7 +79,7 @@ sudo ./etphonehome usb
 
 ### Command Line Options
 
-This is `etphonehome --help`, copied in by `.forgejo/scripts/check-parity.py --update`
+This is `etphonehome --help`, copied in by the repository's parity check (`check-parity.py --update`)
 (CI fails when it is out of date). `etphonehome COMMAND --help` shows one command with an example.
 
 <!-- BEGIN cli-help -->

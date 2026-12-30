@@ -2,7 +2,7 @@
 //! (which used to carry two ~1100-line, slowly diverging copies of it -- the
 //! Windows one had already lost `--tls`).
 //!
-//! Help standard (checked by .forgejo/scripts/check-help.py on the built binary):
+//! Help standard (checked by the help check (check-help.py) on the built binary):
 //! every command is in one group (`GROUPS`), has one plain line and an example, a
 //! command that needs arguments prints its help when given none, lines are at most
 //! 80 columns, NO_COLOR is respected, a typo gets "did you mean".

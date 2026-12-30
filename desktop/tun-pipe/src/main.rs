@@ -137,7 +137,7 @@ fn client(_a: &[String]) -> std::io::Result<i32> {
 mod help_tests {
     #[test]
     fn help_text_follows_the_standard() {
-        // ci: .forgejo/scripts/check-help.py runs the built program; this keeps the text honest in cargo test.
+        // ci: the help check (check-help.py) runs the built program; this keeps the text honest in cargo test.
         assert!(super::HELP.lines().all(|l| l.chars().count() <= 80));
         assert!(super::HELP.contains("Example"));
         assert!(super::HELP.contains("Usage:"));

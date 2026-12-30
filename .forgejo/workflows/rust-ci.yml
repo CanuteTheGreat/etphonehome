@@ -50,6 +50,28 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # The landing script waits for this workflow only, so the cheap gates of the other push workflows
+  # (claims.yml, privgate.yml, parity.yml) run here too: a landing is never green while one of them is red.
+  side-gates:
+    name: Claims, privilege and parity gates (same checks as claims.yml, privgate.yml, parity.yml)
+    runs-on: linux-any
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Claims, store listing, no internal host names, theme, play notes
+        run: |
+          python3 .forgejo/scripts/check-claims.py
+          python3 .forgejo/scripts/check-store-listing.py
+          python3 .forgejo/scripts/check-no-internal-hosts.py
+          python3 .forgejo/scripts/check-no-forced-theme.py
+          python3 .forgejo/scripts/test_play_release_notes.py
+      - name: Least-privilege gate
+        run: |
+          git fetch -q origin main || true
+          base=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse HEAD~1)
+          python3 ci/privgate.py --base "$base"
   fmt:
     name: Format Check
     runs-on: linux-any  # arch-independent: arm64 or x86 slot, whichever is free (ctg-infrastructure ci-runners)

@@ -1,7 +1,7 @@
 {
  "id": "rust",
  "last_full": "2026-12-25",
- "sha": "3af20b1a1f4ed952ba4a66c448af6928a71e7e25",
+ "sha": "f9fb9669241e81d1ed6b3f5b0b56e8262558b53a",
  "survivors": [
   "common/src/filter.rs: delete ! in IpRange::contains",
   "common/src/filter.rs: delete match arm 17 in Protocol::from_number",

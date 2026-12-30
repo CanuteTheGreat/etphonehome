@@ -1,0 +1,73 @@
+name: Parity
+
+# The command line, the desktop window, the tray, LuCI/UCI and the phone app's texts stay in step
+# (ci/parity.toml, .forgejo/scripts/check-parity.py) and every program's --help follows one standard
+# (.forgejo/scripts/check-help.py). Cheap: a debug build of the three small programs and some Python.
+# Red when a command, flag or config key appears or disappears without a matching change in
+# ci/parity.toml, when defaults differ between the command line, the settings table and UCI, when
+# ci/parity-gaps.tsv grows (ci/parity-ratchet.txt), when an exception in ci/parity-exceptions.tsv
+# has no reason or a re-look date that is past or more than 180 days ahead, or when a command line
+# the last release accepted (ci/old-commands.tsv) is refused.
+
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+# Same rule as the claims ledger: a new push cancels the older run of other branches; main queues.
+concurrency:
+  group: "latest:${{ github.workflow }}@${{ github.ref }}"
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  parity:
+    name: Commands, flags, defaults and help stay in step
+    runs-on: linux-any  # arch-independent: arm64 or x86 slot, whichever is free (ctg-infrastructure ci-runners)
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Python can read the files (3.11 or newer has tomllib; older uses the built-in reader)
+        run: python3 --version
+      - name: Install Rust
+        run: bash ci/install-rust.sh
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libdbus-1-dev pkg-config
+      - name: Compute cache key
+        id: cachekey
+        run: echo "hash=$(find desktop -name Cargo.toml | sort | xargs cat | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            desktop/target
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-parity-${{ steps.cachekey.outputs.hash }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-cargo-parity-
+      - name: Build etphonehome, tun-pipe and etph-tray (debug)
+        working-directory: desktop
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo build -p etphonehome-linux -p etphonehome-tun-pipe -p etphonehome-tray
+      - name: Every --help follows the help standard (groups, one plain line, example, 80 columns, NO_COLOR, did-you-mean)
+        run: |
+          python3 -I .forgejo/scripts/check-help.py \
+            --etphonehome desktop/target/debug/etphonehome \
+            --tun-pipe desktop/target/debug/tun-pipe \
+            --tray desktop/target/debug/etph-tray \
+            --luci openwrt/luci-app-etph/files/usr/libexec/etph-luci \
+            --csv help-after.csv
+      - name: ci/parity.toml, gaps, ratchet, exceptions, defaults, old commands, README help block
+        run: python3 -I .forgejo/scripts/check-parity.py --etphonehome desktop/target/debug/etphonehome
+      - name: Red test - one flag added alone must make the check fail
+        run: python3 -I .forgejo/scripts/check-parity.py --etphonehome desktop/target/debug/etphonehome --selftest
+      - name: UCI names, defaults and LuCI fields match the script (openwrt/uci-cli-map.tsv)
+        run: python3 -I openwrt/test/uci-map-test.py
+      - uses: actions/upload-artifact@v3
+        if: always()
+        with:
+          name: help-after
+          path: help-after.csv

@@ -64,6 +64,8 @@ One app, two tiers. **Free** shares the phone's internet over USB with one compu
 - ✅ **Live statistics on the phone** - connected desktop, data each way, open connections, uptime; the status only says "connected" once a desktop really is
 - ✅ **Traffic filter** - a connection profile's allow/block rules are applied on the computer and sent to the phone, which enforces them on the connections it opens
 - ✅ **Auto-Reconnect** - exponential backoff retry
+- ✅ **One set of settings everywhere** - the defaults (reconnect, retries, adapter name, encryption, connect timeout, debug logging) are written once in a table in the client; `etphonehome config get|set`, the desktop window's Settings page, `config.example.toml` and the OpenWrt table `openwrt/uci-cli-map.tsv` are built from or checked against it, and the `parity` check in CI goes red when a command, flag or config key appears without a matching row in `ci/parity.toml`
+- ✅ **Plain help, shell completions and a manual page** - every command is in a group with one plain line and an example, `--help` fits in 80 columns, a command that needs arguments prints its help, a typo gets "did you mean"; `etphonehome completions bash|zsh|fish` and `etphonehome man` are in the Linux and FreeBSD packages
 - ✅ **mDNS Discovery**, **IP Discovery** (ADB), **Connection Profiles**
 - ✅ **Open Protocol** - documented binary protocol, shared test vectors between the Rust and Kotlin sides
 - ✅ **Routers (OpenWrt, GL.iNet)** (Pro) - the phone becomes a router's internet (WAN) for every device behind it, over USB (built-in ADB host, no adb package) or Wi-Fi: packages for OpenWrt 24.10 (opkg, also GL.iNet 4.x) and 25.x (apk) on aarch64, armv7, mips, mipsel and x86_64, a normal network interface (`proto etph`: firewall zones, metrics, mwan3 failover) and a LuCI page with status and pairing. Tested in CI on real OpenWrt 24.10 and 25.12 VMs. See [docs/OPENWRT.md](docs/OPENWRT.md)
@@ -256,8 +258,10 @@ sudo etphonehome usb
 # Discover Android devices on local network
 sudo etphonehome discover-wifi
 
-# Connect to discovered device (use token from Android app)
-sudo etphonehome wifi --host 192.168.1.100 --token AbC123XyZ4567890
+# Connect to discovered device (use token from Android app). The token goes in
+# $ETPH_TOKEN so that it stays out of `ps` (or use --token on a private machine).
+export ETPH_TOKEN=AbC123XyZ4567890
+sudo -E etphonehome wifi --host 192.168.1.100
 ```
 
 **Method 2: ADB Discovery (USB connected)**
@@ -321,11 +325,18 @@ sudo etphonehome connect my-home-wifi
 etphonehome delete-profile my-home-wifi
 ```
 
+Each saved phone keeps its own pairing token: `etphonehome save-profile NAME --token ...`
+(or the token field of the desktop window); saving again keeps it, `etphonehome forget-token
+NAME` removes it, `etphonehome rename-profile OLD NEW` renames the phone.
+`etphonehome config get` and `config set default.interface tun5` show and change the
+defaults (reconnect, retries, adapter name, encryption, timeout, debug) that every command,
+the desktop window and the config file share.
+
 Profiles live in `~/.config/etphonehome/config.toml`. `sudo etphonehome connect ...`
 reads the invoking user's file (not root's), so profiles saved without sudo are found.
-Use `--config <file>` or `ETPHONEHOME_CONFIG=<file>` to pick another file. WiFi
-profiles use `auth.wifi_token` and Bluetooth profiles `auth.bluetooth_token` from that
-file; a profile's `[profiles.filter]` rules are applied to outgoing traffic on the
+Use `--config <file>` or `ETPHONEHOME_CONFIG=<file>` to pick another file. A
+profile's own `token` is used; files written by older versions keep working, their
+profiles without a token fall back to `auth.wifi_token` / `auth.bluetooth_token`. A profile's `[profiles.filter]` rules are applied to outgoing traffic on the
 computer and sent to the phone, which enforces them on the connections it relays.
 A profile whose enabled filter has a rule with an address or port spec that doesn't
 parse is refused before connecting, so a typo can't leave a BLOCK rule doing nothing.

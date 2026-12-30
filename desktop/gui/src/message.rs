@@ -10,6 +10,8 @@ pub enum Message {
 
     // Connection actions
     Connect,
+    /// Connect over the USB cable without a saved profile (same as `etphonehome usb`).
+    ConnectUsb,
     Disconnect,
     ToggleAutoReconnect,
 
@@ -32,6 +34,16 @@ pub enum Message {
     ProfileConnectionTypeChanged(String),
     ProfileDescriptionChanged(String),
     ProfileAddressChanged(String),
+    ProfileTokenChanged(String),
+
+    // Find phones on the WiFi network (same as `etphonehome discover-wifi`)
+    FindPhones,
+    PhonesFound(Result<Vec<FoundPhone>, String>),
+    /// Start a new profile from the n-th phone found.
+    UsePhone(usize),
+
+    // One edit of a setting from the settings table (key as in config.toml, e.g. "default.interface")
+    SettingEdited(String, String),
 
     // State updates from connection service. The live connection is now
     // polled from `ConnectionService` on every Tick; these remain for
@@ -44,17 +56,13 @@ pub enum Message {
     LogReceived(LogEntry),
 
     // Settings
-    ToggleDarkMode,
     ClearLogs,
 
     // Async task results
     ProfilesLoaded(Vec<Profile>),
     ProfileSaved(Result<(), String>),
-    /// Saved GUI preferences read from config.toml at startup.
-    SettingsLoaded {
-        auto_reconnect: bool,
-        dark_mode: bool,
-    },
+    /// Every setting of the table, as saved in config.toml.
+    AllSettingsLoaded(Vec<(String, String)>),
     /// Result of writing the GUI preferences back to config.toml.
     SettingsSaved(Result<(), String>),
     ProfileDeleted(Result<(), String>),
@@ -62,6 +70,14 @@ pub enum Message {
 
     // Ticks for periodic updates
     Tick,
+}
+
+/// A phone found by mDNS.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FoundPhone {
+    pub name: String,
+    pub host: String,
+    pub port: u16,
 }
 
 /// Application views

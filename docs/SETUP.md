@@ -111,7 +111,8 @@ WiFi tethering allows wireless connection between your computer and Android devi
 3. **Connect from Desktop with Token:**
    ```bash
    # Linux (use token from Android app)
-   sudo etphonehome wifi --host 192.168.1.100 --token AbC123XyZ4567890
+   export ETPH_TOKEN=AbC123XyZ4567890      # the token the app shows; keeps it out of `ps`
+   sudo -E etphonehome wifi --host 192.168.1.100
 
    # Windows (as Administrator)
    etphonehome.exe wifi --host 192.168.1.100 --token AbC123XyZ4567890

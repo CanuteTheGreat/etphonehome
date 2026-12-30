@@ -5,6 +5,7 @@ use std::time::Duration;
 use iced::widget::{button, column, container, row, space, text};
 use iced::{Element, Length, Subscription, Task, Theme};
 
+use etphonehome_common::config::{self, SETTINGS};
 use etphonehome_common::runner::{self, RetryPolicy};
 use etphonehome_common::{
     Config, ConnectionService, ConnectionState, ConnectionStats, ConnectionType, FilterConfig,
@@ -12,7 +13,7 @@ use etphonehome_common::{
 };
 use tokio::sync::{broadcast, watch};
 
-use crate::message::{Message, View};
+use crate::message::{FoundPhone, Message, View};
 use crate::views;
 
 /// Main application state
@@ -52,6 +53,27 @@ pub struct EtPhoneHomeApp {
 
     /// Log events published by the connection task.
     log_rx: broadcast::Receiver<LogEntry>,
+
+    /// Every setting of `config::SETTINGS` as text (what the settings form shows;
+    /// a value that is not allowed stays here as typed and is not saved).
+    settings: Vec<(String, String)>,
+    settings_error: Option<String>,
+
+    /// Phones found on the WiFi network.
+    discovering: bool,
+    found: Vec<FoundPhone>,
+    discover_note: Option<String>,
+}
+
+/// One line of the settings form, built from `config::SETTINGS`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingRow {
+    pub key: String,
+    pub section: &'static str,
+    pub text: &'static str,
+    pub allowed: &'static str,
+    pub value: String,
+    pub is_bool: bool,
 }
 
 /// Profile edit form state
@@ -63,6 +85,8 @@ pub struct ProfileForm {
     pub connection_type: String,
     pub description: String,
     pub address: String,
+    /// The pairing token the phone app shows (WiFi, Bluetooth). Kept per profile.
+    pub token: String,
     pub is_new: bool,
     /// The profile's name at the time the form was opened, if editing an existing
     /// profile (None for a brand-new one). Needed because `name` itself is freely
@@ -88,6 +112,7 @@ impl ProfileForm {
             connection_type: "wifi".to_string(),
             description: String::new(),
             address: String::new(),
+            token: String::new(),
             is_new: true,
             original_name: None,
             filter: FilterConfig::default(),
@@ -108,6 +133,7 @@ impl ProfileForm {
             connection_type: format!("{:?}", profile.connection_type).to_lowercase(),
             description: profile.description.clone().unwrap_or_default(),
             address: profile.address.clone().unwrap_or_default(),
+            token: profile.token.clone().unwrap_or_default(),
             is_new: false,
             original_name: Some(profile.name.clone()),
             filter: profile.filter.clone(),
@@ -133,6 +159,11 @@ impl EtPhoneHomeApp {
             editing_profile: None,
             shutdown: None,
             log_rx,
+            settings: default_settings_text(),
+            settings_error: None,
+            discovering: false,
+            found: Vec::new(),
+            discover_note: None,
         };
 
         // Load profiles and the saved GUI preferences on startup
@@ -141,11 +172,8 @@ impl EtPhoneHomeApp {
             Message::ProfilesLoaded,
         );
         let load_settings = Task::perform(
-            async { load_gui_settings_from_config().await },
-            |(auto_reconnect, dark_mode)| Message::SettingsLoaded {
-                auto_reconnect,
-                dark_mode,
-            },
+            async { load_all_settings_from_config().await },
+            Message::AllSettingsLoaded,
         );
 
         (app, Task::batch([load_profiles, load_settings]))
@@ -165,9 +193,6 @@ impl EtPhoneHomeApp {
                 // "Connecting" -- nothing ever opened a connection. It now
                 // runs the same session runner the CLI uses, reporting state
                 // and stats through `connection_service`.
-                if self.shutdown.is_some() {
-                    return Task::none();
-                }
                 let Some(profile) = self
                     .selected_profile
                     .as_ref()
@@ -176,31 +201,129 @@ impl EtPhoneHomeApp {
                 else {
                     return Task::none();
                 };
-                log::info!("Connecting to profile: {}", profile.name);
-                let (tx, rx) = runner::shutdown_channel();
-                self.shutdown = Some(tx);
-                self.connection_state = ConnectionState::Connecting {
-                    profile: profile.clone(),
-                    attempt: 1,
-                };
-                self.connection_service
-                    .set_state(self.connection_state.clone());
-                let svc = self.connection_service.clone();
-                let auto = self.auto_reconnect;
+                self.start_session(profile)
+            }
+
+            Message::ConnectUsb => {
+                // Like `etphonehome usb`: no saved profile needed (not saved either).
+                self.start_session(Profile {
+                    name: "USB".to_string(),
+                    connection_type: ConnectionType::Usb,
+                    description: None,
+                    port: Some(8888),
+                    host: None,
+                    address: None,
+                    token: None,
+                    filter: FilterConfig::default(),
+                })
+            }
+
+            Message::FindPhones => {
+                if self.discovering {
+                    return Task::none();
+                }
+                self.discovering = true;
+                self.found.clear();
+                self.discover_note = Some("Looking for phones on the WiFi network...".into());
                 Task::perform(
-                    async move {
-                        let config = Config::load_or_default().map_err(|e| format!("{:#}", e))?;
-                        let policy = RetryPolicy {
-                            reconnect: auto,
-                            max_retries: config.default.max_retries,
-                        };
-                        let iface = config.default.interface.clone();
-                        runner::connect_profile(&config, &profile, &iface, policy, rx, Some(svc))
+                    async {
+                        runner::discover_mdns(Duration::from_secs(5))
                             .await
+                            .map(|v| {
+                                v.into_iter()
+                                    .filter_map(|d| {
+                                        d.addresses.first().map(|a| FoundPhone {
+                                            name: d.name.clone(),
+                                            host: a.to_string(),
+                                            port: d.port,
+                                        })
+                                    })
+                                    .collect::<Vec<_>>()
+                            })
                             .map_err(|e| format!("{:#}", e))
                     },
-                    Message::ConnectionResult,
+                    Message::PhonesFound,
                 )
+            }
+
+            Message::PhonesFound(result) => {
+                self.discovering = false;
+                match result {
+                    Ok(v) if v.is_empty() => {
+                        self.discover_note = Some(
+                            "No phone found. Check that the phone is on the same WiFi, the app is tethering in WiFi mode and the firewall allows mDNS (UDP 5353)."
+                                .into(),
+                        );
+                    }
+                    Ok(v) => {
+                        self.discover_note = Some(format!("Found {} phone(s):", v.len()));
+                        self.found = v;
+                    }
+                    Err(e) => self.discover_note = Some(format!("Search failed: {e}")),
+                }
+                Task::none()
+            }
+
+            Message::UsePhone(i) => {
+                if let Some(f) = self.found.get(i) {
+                    let mut form = ProfileForm::new();
+                    form.name = f
+                        .name
+                        .chars()
+                        .map(|c| {
+                            if c.is_alphanumeric() || c == '-' {
+                                c
+                            } else {
+                                '-'
+                            }
+                        })
+                        .collect();
+                    form.host = f.host.clone();
+                    form.port = f.port.to_string();
+                    self.editing_profile = Some(form);
+                }
+                Task::none()
+            }
+
+            Message::SettingEdited(key, value) => {
+                let mut scratch = Config::default();
+                match config::set_setting(&mut scratch, &key, &value) {
+                    Err(e) => {
+                        self.settings_error = Some(e.to_string());
+                        self.set_setting_text(&key, value);
+                        Task::none()
+                    }
+                    Ok(()) => {
+                        self.settings_error = None;
+                        let clean = config::get_setting(&scratch, &key).unwrap_or(value);
+                        self.set_setting_text(&key, clean.clone());
+                        match key.as_str() {
+                            "default.auto_reconnect" => {
+                                self.auto_reconnect = clean == "true";
+                                self.connection_service
+                                    .set_auto_reconnect(self.auto_reconnect);
+                            }
+                            "gui.dark_mode" => self.dark_mode = clean == "true",
+                            _ => {}
+                        }
+                        Task::perform(store_setting(key, clean), Message::SettingsSaved)
+                    }
+                }
+            }
+
+            Message::AllSettingsLoaded(values) => {
+                for (k, v) in values {
+                    if k == "default.auto_reconnect" {
+                        self.auto_reconnect = v == "true";
+                        self.connection_service
+                            .set_auto_reconnect(self.auto_reconnect);
+                    }
+                    if k == "gui.dark_mode" {
+                        self.dark_mode = v == "true";
+                    }
+                    self.set_setting_text(&k, v);
+                }
+                Task::none()
             }
 
             Message::Disconnect => {
@@ -216,10 +339,8 @@ impl EtPhoneHomeApp {
             }
 
             Message::ToggleAutoReconnect => {
-                self.auto_reconnect = !self.auto_reconnect;
-                self.connection_service
-                    .set_auto_reconnect(self.auto_reconnect);
-                self.persist_settings()
+                let v = (!self.auto_reconnect).to_string();
+                self.update(Message::SettingEdited("default.auto_reconnect".into(), v))
             }
 
             // Profile selection
@@ -335,6 +456,13 @@ impl EtPhoneHomeApp {
                 Task::none()
             }
 
+            Message::ProfileTokenChanged(token) => {
+                if let Some(form) = &mut self.editing_profile {
+                    form.token = token;
+                }
+                Task::none()
+            }
+
             // State updates
             Message::StateChanged(state) => {
                 self.connection_state = state;
@@ -356,21 +484,6 @@ impl EtPhoneHomeApp {
             }
 
             // Settings
-            Message::ToggleDarkMode => {
-                self.dark_mode = !self.dark_mode;
-                self.persist_settings()
-            }
-
-            Message::SettingsLoaded {
-                auto_reconnect,
-                dark_mode,
-            } => {
-                self.auto_reconnect = auto_reconnect;
-                self.connection_service.set_auto_reconnect(auto_reconnect);
-                self.dark_mode = dark_mode;
-                Task::none()
-            }
-
             Message::SettingsSaved(result) => {
                 if let Err(e) = result {
                     log::error!("Failed to save settings to config file: {}", e);
@@ -475,20 +588,79 @@ impl EtPhoneHomeApp {
         iced::time::every(Duration::from_secs(1)).map(|_| Message::Tick)
     }
 
-    /// Writes the current toggles to config.toml so they survive a restart.
-    fn persist_settings(&self) -> Task<Message> {
-        let (auto, dark) = (self.auto_reconnect, self.dark_mode);
+    /// Run a session for `profile` with the same runner the CLI uses.
+    fn start_session(&mut self, profile: Profile) -> Task<Message> {
+        if self.shutdown.is_some() {
+            return Task::none();
+        }
+        log::info!("Connecting to profile: {}", profile.name);
+        let (tx, rx) = runner::shutdown_channel();
+        self.shutdown = Some(tx);
+        self.connection_state = ConnectionState::Connecting {
+            profile: profile.clone(),
+            attempt: 1,
+        };
+        self.connection_service
+            .set_state(self.connection_state.clone());
+        let svc = self.connection_service.clone();
+        let auto = self.auto_reconnect;
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || {
-                    let path = Config::default_path().map_err(|e| e.to_string())?;
-                    store_gui_settings(&path, auto, dark)
-                })
-                .await
-                .map_err(|e| e.to_string())?
+                let config = Config::load_or_default().map_err(|e| format!("{:#}", e))?;
+                let policy = RetryPolicy {
+                    reconnect: auto,
+                    max_retries: config.default.max_retries,
+                };
+                let iface = config.default.interface.clone();
+                runner::connect_profile(&config, &profile, &iface, policy, rx, Some(svc))
+                    .await
+                    .map_err(|e| format!("{:#}", e))
             },
-            Message::SettingsSaved,
+            Message::ConnectionResult,
         )
+    }
+
+    fn set_setting_text(&mut self, key: &str, value: String) {
+        match self.settings.iter_mut().find(|(k, _)| k == key) {
+            Some((_, v)) => *v = value,
+            None => self.settings.push((key.to_string(), value)),
+        }
+    }
+
+    /// The rows of the settings form: one per entry of `config::SETTINGS`.
+    pub fn setting_rows(&self) -> Vec<SettingRow> {
+        SETTINGS
+            .iter()
+            .map(|s| SettingRow {
+                key: s.key(),
+                section: s.section,
+                text: s.text,
+                allowed: s.allowed,
+                value: self
+                    .settings
+                    .iter()
+                    .find(|(k, _)| *k == s.key())
+                    .map(|(_, v)| v.clone())
+                    .unwrap_or_else(|| s.default.to_string()),
+                is_bool: matches!(s.kind, config::Kind::Bool),
+            })
+            .collect()
+    }
+
+    pub fn settings_error(&self) -> Option<&str> {
+        self.settings_error.as_deref()
+    }
+
+    pub fn discovering(&self) -> bool {
+        self.discovering
+    }
+
+    pub fn found(&self) -> &[FoundPhone] {
+        &self.found
+    }
+
+    pub fn discover_note(&self) -> Option<&str> {
+        self.discover_note.as_deref()
     }
 
     pub fn theme(&self) -> Theme {
@@ -585,6 +757,7 @@ impl EtPhoneHomeApp {
         &self.logs
     }
 
+    #[cfg(test)]
     pub fn dark_mode(&self) -> bool {
         self.dark_mode
     }
@@ -641,40 +814,80 @@ async fn delete_profile_from_config(name: String) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Saved (auto-reconnect, dark mode); defaults when there is no readable config.
-async fn load_gui_settings_from_config() -> (bool, bool) {
-    tokio::task::spawn_blocking(|| match Config::load_or_default() {
-        Ok(config) => (config.default.auto_reconnect, config.gui.dark_mode),
-        Err(e) => {
-            log::warn!("Failed to load config: {}", e);
-            let d = Config::default();
-            (d.default.auto_reconnect, d.gui.dark_mode)
-        }
-    })
-    .await
-    .unwrap_or((true, false))
+/// Every setting of the table as text, from the built-in defaults.
+fn default_settings_text() -> Vec<(String, String)> {
+    let d = Config::default();
+    SETTINGS
+        .iter()
+        .map(|s| {
+            (
+                s.key(),
+                config::get_setting(&d, &s.key()).unwrap_or_default(),
+            )
+        })
+        .collect()
 }
 
-/// Update only the GUI preferences in the config file at `path`, keeping profiles,
-/// tokens and every other setting as they are (creates the file if missing).
-fn store_gui_settings(
-    path: &std::path::Path,
-    auto_reconnect: bool,
-    dark_mode: bool,
-) -> Result<(), String> {
+/// Saved values of every setting; the defaults when there is no readable config.
+async fn load_all_settings_from_config() -> Vec<(String, String)> {
+    tokio::task::spawn_blocking(|| {
+        let c = match Config::load_or_default() {
+            Ok(c) => c,
+            Err(e) => {
+                log::warn!("Failed to load config: {}", e);
+                Config::default()
+            }
+        };
+        SETTINGS
+            .iter()
+            .map(|s| {
+                (
+                    s.key(),
+                    config::get_setting(&c, &s.key()).unwrap_or_default(),
+                )
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+/// Save one setting in the default config file.
+async fn store_setting(key: String, value: String) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let path = Config::default_path().map_err(|e| e.to_string())?;
+        store_setting_at(&path, &key, &value)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Change one setting in the config file at `path`, keeping profiles, tokens and every
+/// other setting as they are (creates the file if missing).
+fn store_setting_at(path: &std::path::Path, key: &str, value: &str) -> Result<(), String> {
     let mut config = if path.exists() {
         Config::load(path).map_err(|e| format!("{:#}", e))?
     } else {
         Config::default()
     };
-    config.default.auto_reconnect = auto_reconnect;
-    config.gui.dark_mode = dark_mode;
+    config::set_setting(&mut config, key, value).map_err(|e| e.to_string())?;
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
     }
     config.save(path).map_err(|e| format!("{:#}", e))
+}
+
+/// Auto-reconnect and dark mode only (kept for the round-trip test).
+#[cfg(test)]
+fn store_gui_settings(
+    path: &std::path::Path,
+    auto_reconnect: bool,
+    dark_mode: bool,
+) -> Result<(), String> {
+    store_setting_at(path, "default.auto_reconnect", &auto_reconnect.to_string())?;
+    store_setting_at(path, "gui.dark_mode", &dark_mode.to_string())
 }
 
 /// Load profiles from config file
@@ -691,6 +904,7 @@ async fn load_profiles_from_config() -> Vec<Profile> {
                 port: Some(8888),
                 host: None,
                 address: None,
+                token: None,
                 filter: FilterConfig::default(),
             }]
         }
@@ -715,6 +929,7 @@ mod tests {
             port: Some(8888),
             host: Some("192.168.1.10".into()),
             address: None,
+            token: None,
             filter: FilterConfig::default(),
         }
     }
@@ -829,7 +1044,10 @@ mod tests {
         let _ = app.update(Message::ToggleAutoReconnect);
         assert!(!app.auto_reconnect());
         assert!(!app.dark_mode());
-        let _ = app.update(Message::ToggleDarkMode);
+        let _ = app.update(Message::SettingEdited(
+            "gui.dark_mode".into(),
+            "true".into(),
+        ));
         assert!(app.dark_mode());
         let _ = app.update(Message::NavigateTo(View::Logs));
         let _ = app.update(Message::ClearLogs);
@@ -839,10 +1057,14 @@ mod tests {
     #[test]
     fn saved_settings_are_applied_at_startup() {
         let mut app = app_with(vec![]);
-        let _ = app.update(Message::SettingsLoaded {
-            auto_reconnect: false,
-            dark_mode: true,
-        });
+        let _ = app.update(Message::AllSettingsLoaded(vec![
+            ("default.auto_reconnect".into(), "false".into()),
+            ("gui.dark_mode".into(), "true".into()),
+            ("default.interface".into(), "tun5".into()),
+        ]));
+        let rows = app.setting_rows();
+        let iface = rows.iter().find(|r| r.key == "default.interface").unwrap();
+        assert_eq!(iface.value, "tun5");
         assert!(!app.auto_reconnect());
         assert!(app.dark_mode());
         assert!(matches!(app.theme(), Theme::Dark));
@@ -871,5 +1093,116 @@ mod tests {
         assert_eq!(c.list_profiles(), vec!["home".to_string()]);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_settings_form_has_one_row_per_entry_of_the_settings_table() {
+        // The form, `etphonehome config get`, config.example.toml and the docs all come
+        // from config::SETTINGS: a setting added there shows up here by itself.
+        let app = app_with(vec![]);
+        let rows = app.setting_rows();
+        let keys: Vec<String> = rows.iter().map(|r| r.key.clone()).collect();
+        let table: Vec<String> = SETTINGS.iter().map(|s| s.key()).collect();
+        assert_eq!(keys, table);
+        for (row, s) in rows.iter().zip(SETTINGS) {
+            assert_eq!(
+                row.value, s.default,
+                "{}: the form starts at the default",
+                row.key
+            );
+            assert_eq!(row.text, s.text);
+            assert_eq!(row.allowed, s.allowed);
+        }
+    }
+
+    #[test]
+    fn a_setting_that_is_not_allowed_is_shown_as_typed_but_not_saved() {
+        let mut app = app_with(vec![]);
+        let _ = app.update(Message::SettingEdited(
+            "advanced.timeout".into(),
+            "9999".into(),
+        ));
+        assert!(app.settings_error().unwrap().contains("advanced.timeout"));
+        let _ = app.update(Message::SettingEdited(
+            "advanced.timeout".into(),
+            "45".into(),
+        ));
+        assert!(app.settings_error().is_none());
+        let rows = app.setting_rows();
+        assert_eq!(
+            rows.iter()
+                .find(|r| r.key == "advanced.timeout")
+                .unwrap()
+                .value,
+            "45"
+        );
+        // TLS is a switch of the form now (it was only readable from the file).
+        let _ = app.update(Message::SettingEdited(
+            "auth.tls_enabled".into(),
+            "off".into(),
+        ));
+        let rows = app.setting_rows();
+        assert_eq!(
+            rows.iter()
+                .find(|r| r.key == "auth.tls_enabled")
+                .unwrap()
+                .value,
+            "false"
+        );
+    }
+
+    #[test]
+    fn the_token_goes_through_the_form_into_the_profile() {
+        // A profile made in the GUI had no way to carry the pairing token, so the
+        // phone refused every connection.
+        let mut app = app_with(vec![]);
+        let _ = app.update(Message::CreateProfile);
+        let _ = app.update(Message::ProfileNameChanged("phone".into()));
+        let _ = app.update(Message::ProfileTokenChanged("  AbC123XyZ4567890 ".into()));
+        let form = app.editing_profile().unwrap().clone();
+        let p = crate::views::profiles::form_to_profile(&form);
+        assert_eq!(p.token.as_deref(), Some("AbC123XyZ4567890"));
+        // Editing again shows the token; switching to USB drops it.
+        let again = ProfileForm::from_profile(&p);
+        assert_eq!(again.token, "AbC123XyZ4567890");
+        let mut usb = again;
+        usb.connection_type = "usb".into();
+        assert_eq!(crate::views::profiles::form_to_profile(&usb).token, None);
+    }
+
+    #[test]
+    fn usb_connects_without_a_saved_profile() {
+        let mut app = app_with(vec![]);
+        let _task = app.update(Message::ConnectUsb);
+        assert!(app.shutdown.is_some());
+        match app.connection_state() {
+            ConnectionState::Connecting { profile, .. } => {
+                assert_eq!(profile.connection_type, ConnectionType::Usb);
+                assert_eq!(profile.name, "USB");
+            }
+            s => panic!("{:?}", s),
+        }
+        assert!(app.profiles().is_empty(), "nothing is saved");
+    }
+
+    #[test]
+    fn found_phones_become_a_new_profile_form() {
+        let mut app = app_with(vec![]);
+        let _ = app.update(Message::FindPhones);
+        assert!(app.discovering());
+        let phone = FoundPhone {
+            name: "Pixel 8._etph".into(),
+            host: "192.168.1.77".into(),
+            port: 9000,
+        };
+        let _ = app.update(Message::PhonesFound(Ok(vec![phone])));
+        assert!(!app.discovering());
+        assert_eq!(app.found().len(), 1);
+        let _ = app.update(Message::UsePhone(0));
+        let f = app.editing_profile().unwrap();
+        assert_eq!((f.host.as_str(), f.port.as_str()), ("192.168.1.77", "9000"));
+        assert_eq!(f.name, "Pixel-8--etph");
+        let _ = app.update(Message::PhonesFound(Ok(vec![])));
+        assert!(app.discover_note().unwrap().contains("No phone found"));
     }
 }

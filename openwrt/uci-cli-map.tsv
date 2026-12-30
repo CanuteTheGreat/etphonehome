@@ -1,0 +1,19 @@
+# uci_option	cli_flag	default	allowed_values	luci_field	note
+transport	-	usb	usb|wifi|auto	yes	picks the subcommand: usb --native, wifi, auto (usb when plugged in, else wifi); bluetooth is not offered on routers; auto is not a profile type in the desktop/Android apps
+host	--host	-	address	yes	wifi and auto; required for wifi
+port	--port	8888	port	yes	auto also passes --wifi-port; unset: client default 8888
+token	--token	-	text	yes	wifi and auto; passed as env ETPH_TOKEN (not argv)
+tls	--no-tls	1	0|1	yes	wifi and auto; 0 adds --no-tls; client default is TLS on
+serial	--adb-serial	-	usb serial	yes	usb and auto
+usb_link	--usb-link	auto	auto|aoa|adb	yes	usb and auto; unset: client default auto
+ipaddr	--tun-address	10.0.0.1/24	A.B.C.D/prefix	yes	unset: client default 10.0.0.1/24
+peeraddr	--tun-peer	-	A.B.C.D	yes	unset: client uses the next address after ipaddr
+defaultroute	-	1	0|1	yes	read by the script and passed to etph-hook (ETPH_DEFAULTROUTE); client runs with --no-routes
+peerdns	-	1	0|1	yes	hook uses the phone's DNS only if 1
+dns	-	-	IPv4 list	yes	hook adds these always, in addition to the phone's DNS if peerdns=1 (not the CLI --dns, which replaces the phone's)
+loglevel	-	info	error|warn|info|debug|trace	yes	exported as RUST_LOG; LuCI offers the first four
+metric	-	0	number	yes	netifd standard option, not read by etph.sh; unset = 0
+auto	-	1	0|1	no	netifd standard option read by the USB hotplug script (0: start on plug, stop on unplug)
+keygen	adb-keygen	1	0|1	no	/etc/config/etph section main; init script creates the router's adb key at boot
+reconnect	--reconnect	1	0|1	no	fixed by etph.sh, not a UCI option
+max_retries	--max-retries	0	number	no	fixed by etph.sh (0 = forever), not a UCI option

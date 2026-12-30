@@ -13,21 +13,27 @@ class BluetoothTextTest {
         assertFalse(info, info.contains(BluetoothText.HIDDEN_ADDRESS))
         assertTrue(
             info,
-            info.contains("sudo etphonehome bluetooth --address \"Galaxy Note20 Ultra 5G\" --token CvDlGZbNpOr1lye1"),
+            info.contains("sudo -E etphonehome bluetooth --address \"Galaxy Note20 Ultra 5G\""),
         )
+        assertFalse(info, info.contains("--token"))
+        assertEquals(info, 1, info.split("CvDlGZbNpOr1lye1").size - 1)
     }
 
     @Test
     fun quotesInTheNameAreEscapedForTheShell() {
         assertEquals(
-            "sudo etphonehome bluetooth --address \"Bob\\\"s phone\" --token T",
-            BluetoothText.desktopCommand("Bob\"s phone", "T"),
+            "sudo -E etphonehome bluetooth --address \"Bob\\\"s phone\"",
+            BluetoothText.desktopCommand("Bob\"s phone"),
+        )
+        assertEquals(
+            "ETPH_TOKEN=T sudo -E etphonehome bluetooth --address \"Bob\\\"s phone\"",
+            BluetoothText.clipboardCommand("Bob\"s phone", "T"),
         )
     }
 
     @Test
     fun missingNameGivesAPlaceholderNotAnEmptyArgument() {
-        val cmd = BluetoothText.desktopCommand(null, "T")
+        val cmd = BluetoothText.desktopCommand(null)
         assertTrue(cmd, cmd.contains("\"<phone name or address>\""))
     }
 }

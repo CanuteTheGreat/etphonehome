@@ -22,6 +22,41 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
             .style(button::primary)
             .on_press(Message::CreateProfile);
 
+        // Same as `etphonehome discover-wifi`: no need to type the phone's address.
+        let find_btn = button(text(if app.discovering() {
+            "Looking..."
+        } else {
+            "Find phones on WiFi"
+        }))
+        .padding(10)
+        .style(button::secondary)
+        .on_press_maybe((!app.discovering()).then_some(Message::FindPhones));
+
+        let mut found_items: Vec<Element<Message>> = Vec::new();
+        if let Some(note) = app.discover_note() {
+            found_items.push(
+                text(note.to_string())
+                    .size(14)
+                    .color(iced::Color::from_rgb(0.5, 0.5, 0.5))
+                    .into(),
+            );
+        }
+        for (i, f) in app.found().iter().enumerate() {
+            found_items.push(
+                row![
+                    text(format!("{}  ({}:{})", f.name, f.host, f.port)).width(Length::Fill),
+                    button(text("Add as profile"))
+                        .padding(5)
+                        .style(button::secondary)
+                        .on_press(Message::UsePhone(i)),
+                ]
+                .spacing(10)
+                .align_y(iced::Alignment::Center)
+                .into(),
+            );
+        }
+        let found_list = column(found_items).spacing(5);
+
         let profile_list: Element<Message> = if app.profiles().is_empty() {
             text("No profiles configured. Create one to get started.")
                 .color(iced::Color::from_rgb(0.5, 0.5, 0.5))
@@ -92,7 +127,14 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
         };
 
         let content = column![
-            row![title, button(text("")).width(Length::Fill), create_btn],
+            row![
+                title,
+                button(text("")).width(Length::Fill),
+                find_btn,
+                create_btn
+            ]
+            .spacing(10),
+            found_list,
             space::vertical().height(20),
             profile_list,
         ]
@@ -187,6 +229,22 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
         None
     };
 
+    // The pairing token (WiFi, Bluetooth): without it the phone refuses the connection.
+    let token_input = if form.connection_type == "usb" {
+        None
+    } else {
+        Some(
+            column![
+                text("Pairing token (shown in the phone app)"),
+                text_input("Token", &form.token)
+                    .secure(true)
+                    .padding(10)
+                    .on_input(Message::ProfileTokenChanged),
+            ]
+            .spacing(5),
+        )
+    };
+
     let port_input = column![
         text("Port"),
         text_input("8888", &form.port)
@@ -235,6 +293,11 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
         content_items.push(space::vertical().height(10).into());
     }
 
+    if let Some(token) = token_input {
+        content_items.push(token.into());
+        content_items.push(space::vertical().height(10).into());
+    }
+
     content_items.push(port_input.into());
     content_items.push(space::vertical().height(10).into());
     content_items.push(description_input.into());
@@ -250,7 +313,7 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
 }
 
 /// Convert form to Profile
-fn form_to_profile(form: &ProfileForm) -> Profile {
+pub(crate) fn form_to_profile(form: &ProfileForm) -> Profile {
     let connection_type = match form.connection_type.as_str() {
         "wifi" => ConnectionType::Wifi,
         "bluetooth" => ConnectionType::Bluetooth,
@@ -276,6 +339,8 @@ fn form_to_profile(form: &ProfileForm) -> Profile {
         } else {
             Some(form.address.clone())
         },
+        token: Some(form.token.trim().to_string())
+            .filter(|t| !t.is_empty() && form.connection_type != "usb"),
         // Preserve whatever filter config the profile already had -- this form has no
         // UI for editing filter rules, so clobbering it with FilterConfig::default()
         // here would silently wipe out the user's configured rules on every save.

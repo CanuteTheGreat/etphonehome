@@ -10,10 +10,10 @@
 #                                     #   ADB when the phone only offers that) | aoa | adb
 #       option host '192.168.8.153'   # wifi: the phone's address
 #       option token '...'            # wifi: pairing token shown in the app
-#       option tls '1'                # wifi: cert-pinned TLS 1.3 (default)
+#       option tls '1'                # wifi, auto: cert-pinned TLS 1.3 (default)
 #       option port '8888'
 #       option ipaddr '10.0.0.1/24'   # tunnel address (pick one off your LAN)
-#       option metric '10'            # standard netifd options work too:
+#       option metric '0'             # standard netifd options work too (unset = 0):
 #       option defaultroute '1'       #   metric, defaultroute, peerdns, dns
 #
 # The client keeps running and reconnects by itself (phone unplugged,

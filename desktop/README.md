@@ -79,18 +79,67 @@ sudo ./etphonehome usb
 
 ### Command Line Options
 
-```
-etphonehome <COMMAND> [OPTIONS]
+This is `etphonehome --help`, copied in by `.forgejo/scripts/check-parity.py --update`
+(CI fails when it is out of date). `etphonehome COMMAND --help` shows one command with an example.
 
-Commands:
-  usb         Connect via USB
-  wifi        Connect via WiFi
-  setup-adb   Set up ADB port forwarding
+<!-- BEGIN cli-help -->
+```text
+Share your phone's internet with this computer
+
+Usage: etphonehome <COMMAND>
+
+Connect:
+  usb             Share the phone's internet over a USB cable
+  wifi            Share the phone's internet over WiFi
+  bluetooth       Share the phone's internet over Bluetooth (Linux)
+  connect         Connect to a saved phone
+
+Saved phones:
+  list-profiles   List the saved phones
+  save-profile    Save a phone, or change a saved one
+  rename-profile  Give a saved phone a new name
+  delete-profile  Forget a saved phone
+  forget-token    Remove the pairing token of a saved phone
+  config          Show or change the default settings
+
+Router and service:
+  auto            For routers: USB if a phone is plugged in, else WiFi
+  service         Run the background helper the tray app and `ctl` talk to
+  ctl             Tell the running helper what to do
+  adb-keygen      Make this device's USB debugging key now and print it
+
+Find and fix:
+  usb-list        List the phones plugged into this computer
+  discover-wifi   Find phones on the WiFi network
+  discover-ip     Show the WiFi address of a phone that is plugged in
+  setup-adb       Forward a computer port to the phone app by hand
+  adb-fingerprint Show the key fingerprint the phone asks you to allow
+  completions     Print shell completion code
+
+For every command (before or after its name):
+  --config <FILE>  Config file to use (default: $ETPHONEHOME_CONFIG, else
+                   your own config folder, also under sudo)
+  --router         This computer is a router (OpenWrt sets it; also
+                   $ETPH_ROUTER=1). Needs ETPH Pro on the phone
+
+Examples:
+  sudo etphonehome usb
+  etphonehome wifi --help
 
 Options:
-  -h, --help     Show help
-  -V, --version  Show version
+  -h, --help     Print help
+  -V, --version  Print version
 ```
+<!-- END cli-help -->
+
+### Shell completions and the manual page
+
+```bash
+etphonehome completions bash > ~/.local/share/bash-completion/completions/etphonehome   # or zsh, fish
+etphonehome man > etphonehome.1 && man ./etphonehome.1
+```
+
+The Linux and FreeBSD packages install both.
 
 ### USB Mode
 
@@ -108,11 +157,17 @@ sudo etphonehome usb --interface mytun
 ### WiFi Mode
 
 ```bash
-# Connect to Android device
-sudo etphonehome wifi --host 192.168.1.100 --port 8888
+# Connect to Android device. The app shows the address and the token; the token
+# goes in $ETPH_TOKEN so that it stays out of `ps`.
+export ETPH_TOKEN=AbC123XyZ4567890
+sudo -E etphonehome wifi --host 192.168.1.100 --port 8888
 
 # With custom interface
-sudo etphonehome wifi --host 192.168.1.100 --interface etph1
+sudo -E etphonehome wifi --host 192.168.1.100 --interface etph1
+
+# Save the phone with its token once, then connect by name
+etphonehome save-profile my-phone --type wifi --host 192.168.1.100 --token "$ETPH_TOKEN"
+sudo etphonehome connect my-phone
 ```
 
 ### ADB Setup

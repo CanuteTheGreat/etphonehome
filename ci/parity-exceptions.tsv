@@ -1,0 +1,2 @@
+# Exceptions to the parity check. Columns (tab separated): feature | reason | re-look date (YYYY-MM-DD, at most 180 days ahead; red when past)
+# feature is cli:<item> (a command, flag or config key that no feature row owns), gap:<id>:<side> or help:<path> (a help entry that keeps a flag).

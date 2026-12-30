@@ -248,7 +248,7 @@ service sshd restart || service sshd start
         s2 = start_standin(a.standin, 9302, "--free", os.path.join(a.work, "standin-free.log"))
         standins.append(s2)
         rc, out = vm.ssh(f"env ETPH_TOKEN={TOKEN} timeout 40 etphonehome wifi --host 10.0.2.2 --port 9302 "
-                         f"--interface etph0 2>&1; true", 60)
+                         f"--interface etph0 --reconnect=false 2>&1; true", 60)
         check("Pro" in out and "Tethering connection established" not in out,
               "a phone without ETPH Pro refuses Wi-Fi and the client says why", out)
 

@@ -8,6 +8,7 @@
 //! reports it through hook scripts, like pppd's ip-up/ip-down. A status file
 //! lets a web UI (LuCI) show the session without talking to the process.
 
+use crate::daemon::SessionState;
 use anyhow::{bail, Context, Result};
 use log::{info, warn};
 use serde::Serialize;
@@ -312,7 +313,7 @@ impl StatusFile {
             path,
             inner: Mutex::new((
                 Status {
-                    state: "connecting".into(),
+                    state: SessionState::Connecting.as_str().into(),
                     transport: transport.into(),
                     target: target.into(),
                     interface: interface.into(),
@@ -349,7 +350,7 @@ impl StatusFile {
 
     pub fn connecting(&self, attempt: u32) {
         self.update(|s| {
-            s.state = "connecting".into();
+            s.state = SessionState::Connecting.as_str().into();
             s.attempt = attempt;
         });
     }
@@ -357,7 +358,7 @@ impl StatusFile {
     /// The phone is asking "Allow USB debugging?" for our key.
     pub fn authorizing(&self, fingerprint: &str) {
         self.update(|s| {
-            s.state = "authorizing".into();
+            s.state = SessionState::Authorizing.as_str().into();
             s.last_error = Some(format!(
                 "Unlock the phone and tap Allow on \"Allow USB debugging?\" (fingerprint {fingerprint})"
             ));
@@ -367,7 +368,7 @@ impl StatusFile {
     pub fn connected(&self, device: Option<String>, encrypted: bool) {
         self.inner.lock().unwrap_or_else(|e| e.into_inner()).1 = None;
         self.update(|s| {
-            s.state = "connected".into();
+            s.state = SessionState::Connected.as_str().into();
             s.device = device;
             s.encrypted = encrypted;
             s.connected_since = Some(unix_now());
@@ -427,7 +428,7 @@ impl StatusFile {
 
     pub fn session_ended(&self, reason: &str) {
         self.update(|s| {
-            s.state = "retrying".into();
+            s.state = SessionState::Retrying.as_str().into();
             s.connected_since = None;
             s.last_end = Some(reason.into());
             s.rate_sent = 0;
@@ -437,7 +438,7 @@ impl StatusFile {
 
     pub fn failed(&self, error: &str) {
         self.update(|s| {
-            s.state = "retrying".into();
+            s.state = SessionState::Retrying.as_str().into();
             s.connected_since = None;
             s.last_error = Some(error.into());
         });
@@ -446,7 +447,13 @@ impl StatusFile {
     /// The client is exiting (`failed` = it gave up with an error).
     pub fn stopped(&self, error: Option<&str>) {
         self.update(|s| {
-            s.state = if error.is_some() { "failed" } else { "stopped" }.into();
+            s.state = if error.is_some() {
+                SessionState::Failed
+            } else {
+                SessionState::Stopped
+            }
+            .as_str()
+            .into();
             s.connected_since = None;
             if let Some(e) = error {
                 s.last_error = Some(e.into());
@@ -463,7 +470,7 @@ impl crate::adb::AuthObserver for StatusFile {
     }
     fn waiting_on_phone(&self, msg: &str) {
         self.update(|s| {
-            s.state = "waiting_for_phone".into();
+            s.state = SessionState::WaitingForPhone.as_str().into();
             s.last_error = Some(msg.into());
         });
     }

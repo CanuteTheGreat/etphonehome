@@ -247,6 +247,7 @@ fn wifi_accepts_hostnames() {
             "--no-tls",
             "--interface",
             "etphclitest0",
+            "--reconnect=false",
         ])
         .output()
         .unwrap();
@@ -256,4 +257,283 @@ fn wifi_accepts_hostnames() {
     if !o.status.success() {
         assert!(err.contains("TUN"), "{}", err);
     }
+}
+
+// ---- parity landing (2026-12-29): real binary, real files ----------------------------
+
+/// The example config shipped in the repo, copied to a fresh path.
+fn example_config(name: &str) -> PathBuf {
+    let cfg = tmp_config(name);
+    std::fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+    std::fs::write(&cfg, include_str!("../../config.example.toml")).unwrap();
+    cfg
+}
+
+#[test]
+fn tokens_belong_to_their_profile_and_survive_saving() {
+    let cfg = tmp_config("tokens");
+    for (n, h, t) in [("a", "10.9.9.1", "T1111"), ("b", "10.9.9.2", "T2222")] {
+        let o = run(
+            &cfg,
+            &["save-profile", n, "-t", "wifi", "--host", h, "--token", t],
+        );
+        assert!(o.status.success(), "{}", stderr(&o));
+    }
+    // A USB profile has no token and must not touch the others.
+    let o = run(
+        &cfg,
+        &["save-profile", "u", "-t", "usb", "--token", "T3333"],
+    );
+    assert!(o.status.success());
+    assert!(
+        stdout(&o).contains("needs no pairing token"),
+        "{}",
+        stdout(&o)
+    );
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    assert!(text.contains("T1111") && text.contains("T2222"), "{text}");
+    assert!(!text.contains("T3333"), "{text}");
+    // Saving again without --token keeps the token (it used to be reset or lost).
+    let o = run(
+        &cfg,
+        &["save-profile", "a", "-t", "wifi", "--host", "10.9.9.7"],
+    );
+    assert!(o.status.success());
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    assert!(
+        text.contains("T1111") && text.contains("10.9.9.7"),
+        "{text}"
+    );
+    // Forget it: only that phone loses it.
+    let o = run(&cfg, &["forget-token", "a"]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    assert!(!text.contains("T1111") && text.contains("T2222"), "{text}");
+    assert!(!run(&cfg, &["forget-token", "nosuch"]).status.success());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&cfg).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+    }
+}
+
+#[test]
+fn an_old_global_token_is_still_used_by_profiles_without_their_own() {
+    // Config written by 0.9.8: [auth] wifi_token, no token on the profile.
+    let cfg = tmp_config("oldtoken");
+    std::fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+    std::fs::write(
+        &cfg,
+        "[auth]\nwifi_token = \"OLDTOKEN\"\ntls_enabled = false\n\n[[profiles]]\nname = \"p\"\ntype = \"wifi\"\nhost = \"127.0.0.1\"\nport = 9\n",
+    )
+    .unwrap();
+    let (port, peer) = rejecting_peer();
+    let o = run(
+        &cfg,
+        &[
+            "save-profile",
+            "p",
+            "-t",
+            "wifi",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &port.to_string(),
+        ],
+    );
+    assert!(o.status.success());
+    let o = run(&cfg, &["connect", "p", "--reconnect=false"]);
+    assert!(!o.status.success());
+    assert_eq!(
+        peer.join().unwrap().as_deref(),
+        Some("OLDTOKEN"),
+        "{}",
+        stderr(&o)
+    );
+}
+
+#[test]
+fn config_get_and_set_write_the_real_example_file_and_keep_its_phones() {
+    let cfg = example_config("config");
+    let o = run(&cfg, &["config", "get", "default.interface"]);
+    assert_eq!(stdout(&o).trim(), "etph0", "{}", stderr(&o));
+    let o = run(&cfg, &["config", "set", "default.interface", "tun9"]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&run(&cfg, &["config", "get", "default.interface"])).trim(),
+        "tun9"
+    );
+    let all = stdout(&run(&cfg, &["config", "get"]));
+    for key in [
+        "default.auto_reconnect",
+        "auth.tls_enabled",
+        "advanced.timeout",
+        "advanced.debug",
+    ] {
+        assert!(all.contains(key), "{all}");
+    }
+    // Not allowed: refused, the file is unchanged, the message names the allowed values.
+    let before = std::fs::read_to_string(&cfg).unwrap();
+    let o = run(&cfg, &["config", "set", "advanced.timeout", "0"]);
+    assert!(!o.status.success());
+    assert!(stderr(&o).contains("seconds, 1 to 600"), "{}", stderr(&o));
+    assert_eq!(std::fs::read_to_string(&cfg).unwrap(), before);
+    let o = run(&cfg, &["config", "set", "default.interfac", "x"]);
+    assert!(stderr(&o).contains("default.interface"), "{}", stderr(&o));
+    // The example's phones are still there, with their tokens.
+    let list = stdout(&run(&cfg, &["list-profiles"]));
+    assert!(
+        list.contains("home-wifi") && list.contains("my-phone-bt"),
+        "{list}"
+    );
+    assert!(std::fs::read_to_string(&cfg)
+        .unwrap()
+        .contains("AbC123XyZ4567890"));
+}
+
+#[test]
+fn rename_profile_keeps_everything_else() {
+    let cfg = example_config("rename");
+    let o = run(&cfg, &["rename-profile", "home-wifi", "flat"]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let text = std::fs::read_to_string(&cfg).unwrap();
+    assert!(
+        text.contains("name = \"flat\"") && !text.contains("\"home-wifi\""),
+        "{text}"
+    );
+    assert!(
+        text.contains("AbC123XyZ4567890"),
+        "the token moves with the phone"
+    );
+    let o = run(&cfg, &["rename-profile", "flat", "work-wifi"]);
+    assert!(!o.status.success());
+    assert!(stderr(&o).contains("already exists"), "{}", stderr(&o));
+}
+
+#[test]
+fn ad_hoc_commands_use_the_config_defaults_unless_a_flag_is_given() {
+    // A closed port: every attempt fails at once. [default] says reconnect, at most 2 tries.
+    let closed = {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let cfg = tmp_config("adhoc");
+    std::fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+    std::fs::write(
+        &cfg,
+        "[default]\nauto_reconnect = true\nmax_retries = 2\n[advanced]\ntimeout = 3\n",
+    )
+    .unwrap();
+    let args = [
+        "wifi",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        &closed.to_string(),
+        "--token",
+        "t",
+        "--no-tls",
+    ];
+    let o = run(&cfg, &args);
+    assert!(!o.status.success());
+    assert!(
+        stderr(&o).contains("giving up after 2 connection attempt"),
+        "{}",
+        stderr(&o)
+    );
+    // The flag wins for this run.
+    let mut off = args.to_vec();
+    off.push("--reconnect=false");
+    let o = run(&cfg, &off);
+    assert!(!o.status.success());
+    assert!(!stderr(&o).contains("giving up"), "{}", stderr(&o));
+}
+
+#[test]
+fn ctl_says_what_to_do_when_the_service_is_down_and_suggests_the_action() {
+    let o = bin().args(["ctl", "status"]).output().unwrap();
+    assert!(!o.status.success());
+    let err = stderr(&o);
+    assert!(
+        err.contains("ETPH service is not running") && err.contains("sudo"),
+        "{err}"
+    );
+    let o = bin().args(["ctl", "statu"]).output().unwrap();
+    assert_eq!(o.status.code(), Some(2));
+    let err = stderr(&o);
+    assert!(
+        err.contains("status") && err.contains("possible values"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_command_without_its_arguments_prints_its_help() {
+    for args in [
+        vec![],
+        vec!["wifi"],
+        vec!["connect"],
+        vec!["save-profile"],
+        vec!["config"],
+    ] {
+        let o = bin().args(&args).output().unwrap();
+        assert_eq!(o.status.code(), Some(2), "{args:?}");
+        let all = format!("{}{}", stdout(&o), stderr(&o));
+        assert!(all.contains("Usage:"), "{args:?}: {all}");
+    }
+    let o = bin().arg("usbb").output().unwrap();
+    assert!(stderr(&o).contains("similar"), "{}", stderr(&o));
+}
+
+#[test]
+fn completions_and_the_man_page_are_printed() {
+    for shell in ["bash", "zsh", "fish"] {
+        let o = bin().args(["completions", shell]).output().unwrap();
+        assert!(o.status.success(), "{shell}: {}", stderr(&o));
+        assert!(stdout(&o).contains("forget-token"), "{shell}");
+    }
+    let o = bin().arg("man").output().unwrap();
+    assert!(o.status.success());
+    assert!(stdout(&o).contains(".TH etphonehome"));
+}
+
+#[test]
+fn debug_in_the_config_turns_the_log_level_up_but_an_explicit_level_wins() {
+    let cfg = tmp_config("debug");
+    std::fs::create_dir_all(cfg.parent().unwrap()).unwrap();
+    std::fs::write(&cfg, "[advanced]\ndebug = true\n").unwrap();
+    // With a closed port the first attempt logs at debug level only when debug is on.
+    let closed = {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    let go = |level: Option<&str>| {
+        let mut c = Command::new(env!("CARGO_BIN_EXE_etphonehome"));
+        c.env_remove("RUST_LOG")
+            .env_remove("ETPH_LOG")
+            .env_remove("SUDO_USER");
+        if let Some(l) = level {
+            c.env("RUST_LOG", l);
+        }
+        c.arg("--config").arg(&cfg).args([
+            "wifi",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            &closed.to_string(),
+            "--token",
+            "t",
+            "--no-tls",
+            "--reconnect=false",
+        ]);
+        stderr(&c.output().unwrap())
+    };
+    assert!(
+        go(None).contains("level=DEBUG"),
+        "debug = true must show DEBUG lines"
+    );
+    assert!(!go(Some("warn")).contains("level=DEBUG"), "RUST_LOG wins");
 }

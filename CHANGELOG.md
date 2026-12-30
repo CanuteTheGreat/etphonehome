@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- GUI, tray, LuCI, Android texts and the command line now share one set of settings (`ci/parity.toml`, checked on every push by the `parity` workflow). New: a pairing-token field per profile (the old `[auth]` tokens are still read), `etphonehome config get|set`, `rename-profile`, `forget-token`, `completions bash|zsh|fish` and a manual page, "Find phones on WiFi" and "Connect over USB" in the GUI, a TLS switch, and `peeraddr`/`loglevel` fields in LuCI.
+- Help for every program in one plain style: grouped command list, one example per command, at most 80 columns, "did you mean" for typos.
+
+### Changed
+- Ad-hoc `usb`/`wifi`/`bluetooth`/`auto`/`connect` follow `[default]` (`auto_reconnect`, `max_retries`, `interface`) unless a flag is given. Use `--reconnect=false` for the old one-shot behaviour.
+- `[advanced] timeout` now really sets the connect timeout (default 10 seconds, was an unused 30); `[advanced] debug` turns the log level to debug. `buffer_size` was never used and is dropped on the next save.
+- `etphonehome ctl` takes a fixed list of actions; a typo exits 2 with a suggestion, and a stopped service says what to do on this system.
+- The Android app no longer puts the pairing token on a command line; commands use `$ETPH_TOKEN`.
+
 - `scripts/etph-update-linux.sh`: updates the Linux client tarball install in place (checksum and optional signature checked, the new client must run, the old one is kept as `etphonehome.previous` and put back on any failure; config and adb key untouched). Nightly CI (`upgrade-nightly.yml`) upgrades real saved settings and keys from the previous and the oldest published release to the newest on Linux and on OpenWrt 24.10 / 25.12, and checks that failed updates keep the old client.
 
 ## [0.9.8] - 2026-12-12

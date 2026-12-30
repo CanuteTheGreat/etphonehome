@@ -22,13 +22,28 @@ mkdir -p "$DIST"
 STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE"' EXIT
 
+# Shell completions (bash, zsh, fish) and the manual page, written by the program itself
+# (`etphonehome completions SHELL`, `etphonehome man`; clap_complete / clap_mangen), so they
+# always match the commands of this build. gen_docs <etphonehome that runs here> <out dir>
+gen_docs() {
+  mkdir -p "$2/completions"
+  "$1" completions bash > "$2/completions/etphonehome.bash"
+  "$1" completions zsh > "$2/completions/_etphonehome"
+  "$1" completions fish > "$2/completions/etphonehome.fish"
+  "$1" man > "$2/etphonehome.1"
+  [ -s "$2/etphonehome.1" ] && [ -s "$2/completions/etphonehome.bash" ]
+}
+
 case "$KIND" in
   linux)
     BIN="$ROOT/desktop/target/release/etphonehome"
     strip -o "$STAGE/etphonehome" "$BIN"
-    tar -C "$STAGE" -czf "$DIST/etphonehome-linux-$VER.tar.gz" etphonehome
+    gen_docs "$STAGE/etphonehome" "$STAGE"
+    tar -C "$STAGE" -czf "$DIST/etphonehome-linux-$VER.tar.gz" etphonehome etphonehome.1 completions
     # Smoke-test the packaged binary itself.
     mkdir "$STAGE/x" && tar -C "$STAGE/x" -xzf "$DIST/etphonehome-linux-$VER.tar.gz"
+    tar -tzf "$DIST/etphonehome-linux-$VER.tar.gz" | has -x etphonehome.1
+    tar -tzf "$DIST/etphonehome-linux-$VER.tar.gz" | has -x completions/etphonehome.bash
     "$STAGE/x/etphonehome" --version
     "$STAGE/x/etphonehome" --help >/dev/null
     ;;
@@ -38,7 +53,8 @@ case "$KIND" in
     [ "$(uname -m)" = aarch64 ] || { echo "linux-aarch64 packages must be built on an aarch64 host" >&2; exit 1; }
     BIN="$ROOT/desktop/target/release/etphonehome"
     strip -o "$STAGE/etphonehome" "$BIN"
-    tar -C "$STAGE" -czf "$DIST/etphonehome-linux-aarch64-$VER.tar.gz" etphonehome
+    gen_docs "$STAGE/etphonehome" "$STAGE"
+    tar -C "$STAGE" -czf "$DIST/etphonehome-linux-aarch64-$VER.tar.gz" etphonehome etphonehome.1 completions
     mkdir "$STAGE/x" && tar -C "$STAGE/x" -xzf "$DIST/etphonehome-linux-aarch64-$VER.tar.gz"
     file "$STAGE/x/etphonehome" | has 'ARM aarch64'
     "$STAGE/x/etphonehome" --version
@@ -69,6 +85,15 @@ case "$KIND" in
   freebsd)
     # FreeBSD pkg (also pfSense CE / OPNsense: `pkg add`) + plain tarball,
     # amd64 and aarch64; built by .forgejo/scripts/freebsd-cross-env.sh.
+    # The FreeBSD binaries cannot run here: the completions and the manual page come from the
+    # Linux build of the same commit (same command tree, nothing platform-specific in them).
+    DOCS="$STAGE/docs"
+    if [ -x "$ROOT/desktop/target/release/etphonehome" ]; then
+      gen_docs "$ROOT/desktop/target/release/etphonehome" "$DOCS"
+      export ETPH_DOCS_DIR="$DOCS"
+    else
+      echo "freebsd: no native etphonehome to write completions and the manual page; packages without them" >&2
+    fi
     for a in amd64:x86_64-unknown-freebsd aarch64:aarch64-unknown-freebsd; do
       arch=${a%%:*}; triple=${a#*:}
       BIN="$ROOT/desktop/target/$triple/release/etphonehome"
@@ -77,7 +102,12 @@ case "$KIND" in
       ${STRIP:-false} -o "$STAGE/etphonehome" "$BIN" 2>/dev/null || cp "$BIN" "$STAGE/etphonehome"
       python3 "$ROOT/desktop/packaging/freebsd/make-pkg.py" "$STAGE/etphonehome" "$VER" "$DIST" "$arch"
       cp "$ROOT/desktop/packaging/freebsd/etphonehome.rc" "$STAGE/etphonehome.rc"
-      tar -C "$STAGE" -czf "$DIST/etphonehome-freebsd-$arch-$VER.tar.gz" etphonehome etphonehome.rc
+      if [ -d "$DOCS" ]; then
+        cp -r "$DOCS/etphonehome.1" "$DOCS/completions" "$STAGE/"
+        tar -C "$STAGE" -czf "$DIST/etphonehome-freebsd-$arch-$VER.tar.gz" etphonehome etphonehome.rc etphonehome.1 completions
+      else
+        tar -C "$STAGE" -czf "$DIST/etphonehome-freebsd-$arch-$VER.tar.gz" etphonehome etphonehome.rc
+      fi
       file "$STAGE/etphonehome" | has 'FreeBSD'
     done
     ls "$DIST"/etphonehome-*-freebsd14-amd64.pkg "$DIST"/etphonehome-*-freebsd15-amd64.pkg >/dev/null

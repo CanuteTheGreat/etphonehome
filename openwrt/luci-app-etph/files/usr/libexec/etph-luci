@@ -1,18 +1,57 @@
 #!/bin/sh
 # Backend for LuCI's "Phone uplink" page (luci-app-etph). Prints JSON.
-#
-#   etph-luci status
-#   etph-luci discover
-#   etph-luci retry <iface>
-#   etph-luci setup <iface> <usb|wifi> [phone-address] [port]   (token in $ETPH_PAIR_TOKEN)
-#   etph-luci settoken <iface>                                  (token in $ETPH_PAIR_TOKEN)
-#   etph-luci unpair <iface>
-#   etph-luci remove <iface>
-#   etph-luci keygen
-#   etph-luci netrestart
-#
 # The pairing token comes in the environment, never in argv (keeps it out
 # of `ps` and rpcd's exec log; LuCI's fs.exec passes it as env).
+
+VERBS="status discover retry setup settoken unpair remove keygen netrestart"
+
+usage() {
+	cat <<'EOF'
+Backend of the LuCI page "Phone uplink" (luci-app-etph). It prints JSON.
+
+Usage: etph-luci <COMMAND> [ARGS]
+
+Look:
+  status                          Show the phone uplinks and their state
+  discover                        Find phones on the WiFi network
+
+Set up:
+  setup <iface> <usb|wifi|auto> [address] [port]
+                                  Make a phone uplink (token: $ETPH_PAIR_TOKEN)
+  settoken <iface>                Change the pairing token ($ETPH_PAIR_TOKEN)
+  unpair <iface>                  Remove the pairing token
+  remove <iface>                  Remove the uplink
+
+Fix:
+  retry <iface>                   Connect to the phone again now
+  keygen                          Make the router's USB debugging key
+  netrestart                      Restart the network
+
+Options:
+  -h, --help                      Print help
+
+Examples:
+  etph-luci status
+  ETPH_PAIR_TOKEN=AbC123XyZ4567890 etph-luci setup phone wifi 192.168.1.50
+EOF
+}
+
+suggest() {
+	local v pre
+	pre=$(printf '%.3s' "$1")
+	for v in $VERBS; do
+		case "$v" in "$pre"*) printf '\n  tip: a similar command exists: %s\n' "$v" >&2; return ;; esac
+	done
+}
+
+case "$1" in
+-h|--help|help) usage; exit 0 ;;
+'') usage >&2; exit 2 ;;
+esac
+case " $VERBS " in
+*" $1 "*) ;;
+*) printf "error: unrecognized command '%s'\n" "$1" >&2; suggest "$1"; printf "\nFor more information, try '--help'.\n" >&2; exit 2 ;;
+esac
 
 . /usr/share/libubox/jshn.sh
 
@@ -234,5 +273,5 @@ unpair) cmd_unpair "$2" ;;
 remove) cmd_remove "$2" ;;
 keygen) cmd_keygen ;;
 netrestart) cmd_netrestart ;;
-*) fail "usage: etph-luci status|discover|retry|setup|settoken|unpair|remove|keygen|netrestart" ;;
+*) usage >&2; exit 2 ;;
 esac

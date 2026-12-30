@@ -1,5 +1,5 @@
 use anyhow::Result;
-use etphonehome_common::daemon::{self, Reply, Request};
+use etphonehome_common::daemon::{self, Reply, Request, SessionState};
 use std::time::{Duration, Instant};
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
@@ -38,13 +38,12 @@ fn dot(rgb: [u8; 3]) -> Icon {
     Icon::from_rgba(px, N, N).expect("valid icon")
 }
 
+/// Icon colour of a state name; the table is `SessionState::colour` (an unknown name,
+/// from a newer service, is grey like "not connected").
 fn colour(state: &str) -> [u8; 3] {
-    match state {
-        "connected" => [0x2e, 0xa0, 0x43],
-        "connecting" | "authorizing" | "retrying" => [0xe0, 0xa1, 0x00],
-        "failed" | "service-down" => [0xcf, 0x22, 0x2e],
-        _ => [0x8c, 0x95, 0x9f],
-    }
+    SessionState::parse(state)
+        .map(SessionState::colour)
+        .unwrap_or([0x8c, 0x95, 0x9f])
 }
 
 fn human(bytes: u64) -> String {
@@ -126,21 +125,19 @@ impl Ui {
     fn show(&mut self, r: &Result<Reply, String>) {
         let (state, label) = match r {
             Err(e) => (
-                "service-down".to_string(),
+                SessionState::ServiceDown.as_str().to_string(),
                 format!(
-                    "ETPH service not running ({})",
+                    "ETPH: {} ({})",
+                    SessionState::ServiceDown.plain_text("", None),
                     e.lines().next().unwrap_or("")
                 ),
             ),
             Ok(rep) => {
                 let what = rep.session.as_deref().unwrap_or("");
-                let label = match rep.state.as_str() {
-                    "idle" => "ETPH: not connected".to_string(),
-                    "connected" => format!("ETPH: connected ({what})"),
-                    "authorizing" => "ETPH: unlock the phone and tap Allow".to_string(),
-                    "connecting" => format!("ETPH: connecting ({what})…"),
-                    "retrying" => format!("ETPH: waiting for the phone ({what})"),
-                    s => format!("ETPH: {s}"),
+                // Every state has a plain text (SessionState); an unknown one is shown as is.
+                let label = match SessionState::parse(&rep.state) {
+                    Some(st) => format!("ETPH: {}", st.plain_text(what, rep.last_error.as_deref())),
+                    None => format!("ETPH: {}", rep.state),
                 };
                 (rep.state.clone(), label)
             }
@@ -151,7 +148,7 @@ impl Ui {
                 "Phone: {}",
                 rep.device
                     .as_deref()
-                    .unwrap_or(if rep.state == "connected" {
+                    .unwrap_or(if rep.state == SessionState::Connected.as_str() {
                         "connected"
                     } else {
                         "-"
@@ -175,7 +172,7 @@ impl Ui {
                 } else {
                     "No traffic yet".to_string()
                 });
-            let busy = !matches!(rep.state.as_str(), "idle" | "stopped" | "failed");
+            let busy = SessionState::parse(&rep.state).is_none_or(SessionState::is_busy);
             self.disconnect_item.set_enabled(busy);
             self.usb_item.set_enabled(true);
             let names: Vec<String> = self.profile_items.iter().map(|(_, n)| n.clone()).collect();

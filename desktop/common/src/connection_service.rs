@@ -240,6 +240,7 @@ mod tests {
             port: None,
             host: None,
             address: None,
+            token: None,
             filter: FilterConfig::default(),
         }
     }

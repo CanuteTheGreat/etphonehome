@@ -9,20 +9,28 @@ object WifiText {
     fun mask(token: String): String =
         if (token.length <= 4) "\u2022".repeat(token.length) else token.take(2) + "\u2022".repeat(8)
 
-    fun desktopCommand(ip: String, port: Int, token: String): String =
-        "sudo etphonehome wifi --host $ip --token $token"
+    /** Linux/FreeBSD command; the token comes from $ETPH_TOKEN so it stays out of `ps`. */
+    fun desktopCommand(ip: String, port: Int): String =
+        "sudo -E etphonehome wifi --host $ip"
+
+    /** What tapping copies: one pasteable line that sets the variable for sudo -E. */
+    fun clipboardCommand(ip: String, port: Int, token: String): String =
+        "ETPH_TOKEN=$token ${desktopCommand(ip, port)}"
 
     /**
      * On-screen text: the token appears exactly once (the "Auth Token:" line,
-     * needed for manual entry and read by the e2e scripts); the command line
-     * shows a masked token, the full command is copied by tapping.
+     * needed for manual entry and read by the e2e scripts); the commands never
+     * show it. Tapping copies the one-line command with the real token.
      */
     fun info(ip: String, port: Int, token: String): String = buildString {
         appendLine("WiFi IP: $ip:$port")
         appendLine("Auth Token: $token")
         appendLine()
-        appendLine("Desktop connection (tap here to copy the full command):")
-        appendLine("  sudo etphonehome wifi --host $ip --token ${mask(token)}")
+        appendLine("Linux / FreeBSD computer: set the token, then connect")
+        appendLine("  export ETPH_TOKEN=<Auth Token>")
+        appendLine("  ${desktopCommand(ip, port)}")
+        appendLine("(tap here to copy this as one line with the token filled in)")
+        appendLine("Windows / macOS computer: open the ET Phone Home app, add this phone with the address and token above.")
         append(TokenText.REGENERATE_HINT)
     }
 

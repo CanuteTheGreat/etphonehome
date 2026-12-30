@@ -1,0 +1,590 @@
+# ci/parity.toml: the command line, the desktop window, the tray, LuCI/UCI and the phone app's texts,
+# one row per feature:  feature | cli command(s) | GUI view | tray item | LuCI/UCI option | Android text | default | allowed values
+#
+# [generated] is written from the real program by `python3 .forgejo/scripts/check-parity.py --update
+# --etphonehome BIN` (the clap tree, the Config fields and the SETTINGS table, via `etphonehome
+# --dump-commands`); never edit it by hand. Every [[feature]] row is by hand:
+#   cli      the commands, "command --flag" pairs, "command <ARG>" and config keys this feature owns
+#            (every generated item must be owned by exactly one feature, or have a row
+#            `cli:<item>` in ci/parity-exceptions.tsv)
+#   gui, tray, luci, android   where it lives; "n/a" = not meant to be there; "-" = missing: it then
+#            needs a row in ci/parity-gaps.tsv (priority, reason) and the row count may only go down
+#            (ci/parity-ratchet.txt)
+#   setting  key of the SETTINGS table: default and allowed must equal it
+#   uci      option in openwrt/uci-cli-map.tsv: its default must equal `default`
+# Checked by .forgejo/workflows/parity.yml on every push.
+
+# BEGIN generated (check-parity.py --update writes this part; do not edit by hand)
+[generated]
+commands = [
+  "adb-fingerprint",
+  "adb-keygen",
+  "auto",
+  "bluetooth",
+  "completions",
+  "config",
+  "config get",
+  "config set",
+  "connect",
+  "ctl",
+  "delete-profile",
+  "discover-ip",
+  "discover-wifi",
+  "forget-token",
+  "list-profiles",
+  "rename-profile",
+  "save-profile",
+  "service",
+  "setup-adb",
+  "usb",
+  "usb-list",
+  "wifi",
+]
+flags = [
+  "--config",
+  "--router",
+  "adb-fingerprint --key",
+  "auto --adb-serial",
+  "auto --dns",
+  "auto --down-script",
+  "auto --host",
+  "auto --interface",
+  "auto --max-retries",
+  "auto --no-routes",
+  "auto --no-tls",
+  "auto --port",
+  "auto --reconnect",
+  "auto --status-file",
+  "auto --token",
+  "auto --tun-address",
+  "auto --tun-peer",
+  "auto --up-script",
+  "auto --usb-link",
+  "auto --wifi-port",
+  "bluetooth --address",
+  "bluetooth --dns",
+  "bluetooth --down-script",
+  "bluetooth --interface",
+  "bluetooth --max-retries",
+  "bluetooth --no-routes",
+  "bluetooth --reconnect",
+  "bluetooth --status-file",
+  "bluetooth --token",
+  "bluetooth --tun-address",
+  "bluetooth --tun-peer",
+  "bluetooth --up-script",
+  "bluetooth --usb-link",
+  "completions <shell>",
+  "config get <key>",
+  "config set <key>",
+  "config set <value>",
+  "connect --dns",
+  "connect --down-script",
+  "connect --interface",
+  "connect --max-retries",
+  "connect --no-routes",
+  "connect --reconnect",
+  "connect --status-file",
+  "connect --tun-address",
+  "connect --tun-peer",
+  "connect --up-script",
+  "connect --usb-link",
+  "connect <profile_name>",
+  "ctl --json",
+  "ctl <action>",
+  "ctl <profile>",
+  "delete-profile <name>",
+  "discover-wifi --json",
+  "discover-wifi --timeout",
+  "forget-token <name>",
+  "rename-profile <from>",
+  "rename-profile <to>",
+  "save-profile --address",
+  "save-profile --description",
+  "save-profile --host",
+  "save-profile --port",
+  "save-profile --token",
+  "save-profile --type",
+  "save-profile <name>",
+  "service --control",
+  "service --interface",
+  "setup-adb --port",
+  "usb --adb-serial",
+  "usb --adb-tcp",
+  "usb --dns",
+  "usb --down-script",
+  "usb --interface",
+  "usb --max-retries",
+  "usb --native",
+  "usb --no-routes",
+  "usb --port",
+  "usb --reconnect",
+  "usb --status-file",
+  "usb --tun-address",
+  "usb --tun-peer",
+  "usb --up-script",
+  "usb --usb-link",
+  "usb-list --json",
+  "wifi --dns",
+  "wifi --down-script",
+  "wifi --host",
+  "wifi --interface",
+  "wifi --max-retries",
+  "wifi --no-routes",
+  "wifi --no-tls",
+  "wifi --port",
+  "wifi --reconnect",
+  "wifi --status-file",
+  "wifi --tls",
+  "wifi --token",
+  "wifi --tun-address",
+  "wifi --tun-peer",
+  "wifi --up-script",
+  "wifi --usb-link",
+]
+config_keys = [
+  "advanced.debug",
+  "advanced.timeout",
+  "auth.bluetooth_token",
+  "auth.tls_enabled",
+  "auth.wifi_token",
+  "default.auto_reconnect",
+  "default.interface",
+  "default.max_retries",
+  "gui.dark_mode",
+  "profiles.address",
+  "profiles.description",
+  "profiles.filter.enabled",
+  "profiles.filter.log_blocked",
+  "profiles.filter.mode",
+  "profiles.filter.rules",
+  "profiles.host",
+  "profiles.name",
+  "profiles.port",
+  "profiles.token",
+  "profiles.type",
+]
+settings = [
+  "default.auto_reconnect=true",
+  "default.max_retries=0",
+  "default.interface=etph0",
+  "auth.tls_enabled=true",
+  "advanced.timeout=10",
+  "advanced.debug=false",
+  "gui.dark_mode=false",
+]
+# END generated
+[[feature]]
+id = "connect-usb"
+text = "Connect over USB without a saved phone"
+cli = [
+  "usb",
+]
+gui = "Connection > Connect over USB"
+tray = "Connect over USB"
+luci = "uci:transport=usb"
+android = "n/a"
+
+[[feature]]
+id = "connect-wifi"
+text = "Connect over WiFi with an address and a token"
+cli = [
+  "wifi",
+  "wifi --host",
+]
+gui = "Profiles (WiFi profile), Connection > Connect"
+tray = "Connect to a saved phone"
+luci = "uci:transport=wifi"
+android = "WifiText.info and desktopCommand"
+
+[[feature]]
+id = "connect-bluetooth"
+text = "Connect over Bluetooth (Linux)"
+cli = [
+  "bluetooth",
+  "bluetooth --address",
+]
+gui = "Profiles (Bluetooth profile), Connection > Connect"
+tray = "Connect to a saved phone"
+luci = "n/a (routers have no BlueZ; stated in the form)"
+android = "BluetoothText.info and desktopCommand"
+
+[[feature]]
+id = "connect-profile"
+text = "Connect to a saved phone"
+cli = [
+  "connect",
+  "connect <profile_name>",
+]
+gui = "Connection > Connect"
+tray = "Connect to a saved phone"
+luci = "n/a"
+android = "n/a"
+
+[[feature]]
+id = "router-auto"
+text = "Router: USB when plugged in, else WiFi"
+cli = [
+  "auto",
+  "auto --host",
+]
+gui = "n/a"
+tray = "n/a"
+luci = "uci:transport=auto"
+android = "n/a"
+
+[[feature]]
+id = "service-control"
+text = "Background service and its control commands"
+cli = [
+  "ctl",
+  "ctl --json",
+  "ctl <action>",
+  "ctl <profile>",
+  "service",
+  "service --control",
+]
+gui = "n/a (the window runs its own session)"
+tray = "all items"
+luci = "n/a"
+android = "n/a"
+
+[[feature]]
+id = "usb-pick"
+text = "List USB phones and pick one by serial"
+cli = [
+  "auto --adb-serial",
+  "usb --adb-serial",
+  "usb-list",
+  "usb-list --json",
+]
+gui = "-"
+tray = "n/a"
+luci = "uci:serial"
+android = "n/a"
+
+[[feature]]
+id = "usb-link"
+text = "How the USB phone is reached (accessory link or adb)"
+cli = [
+  "auto --usb-link",
+  "bluetooth --usb-link",
+  "connect --usb-link",
+  "usb --adb-tcp",
+  "usb --native",
+  "usb --usb-link",
+  "wifi --usb-link",
+]
+gui = "n/a"
+tray = "n/a"
+luci = "uci:usb_link"
+android = "n/a"
+default = "auto"
+uci = "usb_link"
+
+[[feature]]
+id = "usb-forward"
+text = "Port forwarding and WiFi address through adb (plumbing)"
+cli = [
+  "discover-ip",
+  "setup-adb",
+  "setup-adb --port",
+]
+gui = "n/a"
+tray = "n/a"
+luci = "n/a"
+android = "n/a"
+
+[[feature]]
+id = "adb-key"
+text = "The router's USB debugging key and its fingerprint"
+cli = [
+  "adb-fingerprint",
+  "adb-fingerprint --key",
+  "adb-keygen",
+]
+gui = "n/a"
+tray = "n/a"
+luci = "etph-luci keygen and status"
+android = "n/a"
+
+[[feature]]
+id = "discover-wifi"
+text = "Find phones on the WiFi network"
+cli = [
+  "discover-wifi",
+  "discover-wifi --json",
+  "discover-wifi --timeout",
+]
+gui = "Profiles > Find phones on WiFi"
+tray = "-"
+luci = "etph-luci discover"
+android = "n/a"
+
+[[feature]]
+id = "profiles"
+text = "Saved phones: list, save, rename, delete"
+cli = [
+  "delete-profile",
+  "delete-profile <name>",
+  "list-profiles",
+  "profiles.address",
+  "profiles.description",
+  "profiles.host",
+  "profiles.name",
+  "profiles.type",
+  "rename-profile",
+  "rename-profile <from>",
+  "rename-profile <to>",
+  "save-profile",
+  "save-profile --address",
+  "save-profile --description",
+  "save-profile --host",
+  "save-profile --type",
+  "save-profile <name>",
+]
+gui = "Profiles"
+tray = "Connect to a saved phone (list)"
+luci = "n/a"
+android = "n/a"
+
+[[feature]]
+id = "token"
+text = "Pairing token, one per saved phone"
+cli = [
+  "auth.bluetooth_token",
+  "auth.wifi_token",
+  "auto --token",
+  "bluetooth --token",
+  "profiles.token",
+  "save-profile --token",
+  "wifi --token",
+]
+gui = "Profiles > Pairing token"
+tray = "n/a"
+luci = "uci:token"
+android = "Auth Token line; $ETPH_TOKEN in the command text"
+
+[[feature]]
+id = "forget-token"
+text = "Forget a pairing token"
+cli = [
+  "forget-token",
+  "forget-token <name>",
+]
+gui = "Profiles > Edit > empty the token"
+tray = "n/a"
+luci = "etph-luci unpair"
+android = "Forget (long press)"
+
+[[feature]]
+id = "tls"
+text = "Encrypt WiFi connections"
+cli = [
+  "auth.tls_enabled",
+  "auto --no-tls",
+  "wifi --no-tls",
+  "wifi --tls",
+]
+gui = "Settings > Encrypt WiFi connections"
+tray = "n/a"
+luci = "uci:tls"
+android = "Require encryption switch"
+setting = "auth.tls_enabled"
+default = "true"
+allowed = "true or false"
+uci = "tls"
+
+[[feature]]
+id = "reconnect"
+text = "Connect again when the connection drops"
+cli = [
+  "auto --reconnect",
+  "bluetooth --reconnect",
+  "connect --reconnect",
+  "default.auto_reconnect",
+  "usb --reconnect",
+  "wifi --reconnect",
+]
+gui = "Settings > Connect again"
+tray = "n/a"
+luci = "n/a (an uplink always reconnects)"
+android = "n/a"
+setting = "default.auto_reconnect"
+default = "true"
+allowed = "true or false"
+
+[[feature]]
+id = "max-retries"
+text = "How many attempts before giving up"
+cli = [
+  "auto --max-retries",
+  "bluetooth --max-retries",
+  "connect --max-retries",
+  "default.max_retries",
+  "usb --max-retries",
+  "wifi --max-retries",
+]
+gui = "Settings > attempts"
+tray = "n/a"
+luci = "n/a (an uplink never gives up)"
+android = "n/a"
+setting = "default.max_retries"
+default = "0"
+allowed = "a number; 0 = keep trying"
+
+[[feature]]
+id = "interface"
+text = "Name of the network adapter"
+cli = [
+  "auto --interface",
+  "bluetooth --interface",
+  "connect --interface",
+  "default.interface",
+  "service --interface",
+  "usb --interface",
+  "wifi --interface",
+]
+gui = "Settings > adapter name"
+tray = "n/a"
+luci = "n/a (netifd names it)"
+android = "n/a"
+setting = "default.interface"
+default = "etph0"
+allowed = "a name of 1 to 15 characters"
+
+[[feature]]
+id = "settings"
+text = "Show and change the saved settings"
+cli = [
+  "advanced.debug",
+  "advanced.timeout",
+  "config",
+  "config get",
+  "config get <key>",
+  "config set",
+  "config set <key>",
+  "config set <value>",
+  "gui.dark_mode",
+]
+gui = "Settings (every row of the settings table)"
+tray = "n/a"
+luci = "uci:loglevel"
+android = "n/a"
+setting = "advanced.timeout"
+default = "10"
+allowed = "seconds, 1 to 600"
+
+[[feature]]
+id = "tunnel-addressing"
+text = "Tunnel address, peer, DNS, routes, up/down scripts"
+cli = [
+  "auto --dns",
+  "auto --down-script",
+  "auto --no-routes",
+  "auto --status-file",
+  "auto --tun-address",
+  "auto --tun-peer",
+  "auto --up-script",
+  "bluetooth --dns",
+  "bluetooth --down-script",
+  "bluetooth --no-routes",
+  "bluetooth --status-file",
+  "bluetooth --tun-address",
+  "bluetooth --tun-peer",
+  "bluetooth --up-script",
+  "connect --dns",
+  "connect --down-script",
+  "connect --no-routes",
+  "connect --status-file",
+  "connect --tun-address",
+  "connect --tun-peer",
+  "connect --up-script",
+  "usb --dns",
+  "usb --down-script",
+  "usb --no-routes",
+  "usb --status-file",
+  "usb --tun-address",
+  "usb --tun-peer",
+  "usb --up-script",
+  "wifi --dns",
+  "wifi --down-script",
+  "wifi --no-routes",
+  "wifi --status-file",
+  "wifi --tun-address",
+  "wifi --tun-peer",
+  "wifi --up-script",
+]
+gui = "-"
+tray = "n/a"
+luci = "uci:ipaddr, peeraddr, dns, defaultroute"
+android = "n/a"
+default = "10.0.0.1/24"
+uci = "ipaddr"
+
+[[feature]]
+id = "filter-rules"
+text = "Traffic filter rules (allow/block)"
+cli = [
+  "profiles.filter.enabled",
+  "profiles.filter.log_blocked",
+  "profiles.filter.mode",
+  "profiles.filter.rules",
+]
+gui = "-"
+tray = "n/a"
+luci = "-"
+android = "n/a"
+
+[[feature]]
+id = "phone-port"
+text = "Port the phone app listens on"
+cli = [
+  "auto --port",
+  "auto --wifi-port",
+  "profiles.port",
+  "save-profile --port",
+  "usb --port",
+  "wifi --port",
+]
+gui = "Profiles > Port"
+tray = "n/a"
+luci = "uci:port"
+android = "-"
+default = "8888"
+uci = "port"
+
+[[feature]]
+id = "config-file"
+text = "Which config file to use"
+cli = [
+  "--config",
+]
+gui = "n/a"
+tray = "n/a"
+luci = "n/a"
+android = "n/a"
+
+[[feature]]
+id = "router-mode"
+text = "Run as a router's uplink"
+cli = [
+  "--router",
+]
+gui = "n/a"
+tray = "n/a"
+luci = "proto handler passes --router"
+android = "n/a"
+
+[[feature]]
+id = "shell-completions"
+text = "Shell completions and the manual page"
+cli = [
+  "completions",
+  "completions <shell>",
+]
+gui = "n/a"
+tray = "n/a"
+luci = "n/a"
+android = "n/a"
+

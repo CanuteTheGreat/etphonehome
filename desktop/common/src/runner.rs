@@ -84,18 +84,10 @@ pub async fn resolve_addr(host: &str, port: u16) -> Result<SocketAddr> {
         .context(format!("host '{}' has no IPv4 address", host))
 }
 
-fn non_empty(s: &str) -> Option<String> {
-    if s.is_empty() {
-        None
-    } else {
-        Some(s.to_string())
-    }
-}
-
-/// Build the session plan for a saved profile: picks the right token
-/// (`auth.wifi_token` for WiFi, `auth.bluetooth_token` for Bluetooth -- the
-/// Bluetooth token was never sent before, so Android always rejected it),
-/// the TLS flag, the port and the profile's filter rules.
+/// Build the session plan for a saved profile: picks the right token (the
+/// profile's own, else the old global `auth.wifi_token` / `auth.bluetooth_token`,
+/// see `Config::token_for`), the TLS flag, the port, the connect timeout
+/// (`[advanced] timeout`) and the profile's filter rules.
 pub async fn plan_for_profile(
     config: &Config,
     profile: &Profile,
@@ -110,7 +102,7 @@ pub async fn plan_for_profile(
                     capabilities: capabilities::USB,
                     token: None,
                     tls: false,
-                    timeout: Duration::from_secs(10),
+                    timeout: config.connect_timeout(),
                 },
                 adb_port: Some(port),
             }
@@ -125,9 +117,9 @@ pub async fn plan_for_profile(
                 opts: ConnectOptions {
                     addr,
                     capabilities: capabilities::WIFI,
-                    token: non_empty(&config.auth.wifi_token),
+                    token: config.token_for(profile),
                     tls: config.auth.tls_enabled,
-                    timeout: Duration::from_secs(10),
+                    timeout: config.connect_timeout(),
                 },
                 adb_port: None,
             }
@@ -137,7 +129,7 @@ pub async fn plan_for_profile(
                 "Bluetooth profile '{}' has no address",
                 profile.name
             ))?,
-            token: non_empty(&config.auth.bluetooth_token),
+            token: config.token_for(profile),
         },
     };
     if let Some(problem) = profile.filter.wire_problem() {
@@ -2064,9 +2056,10 @@ pub fn save_profile_at(
         _ => {}
     }
     let mut config = load_config_at(path)?;
-    let filter = config
+    // What the command line cannot set stays as it was: filter rules and the token.
+    let (filter, token) = config
         .get_profile(name)
-        .map(|p| p.filter.clone())
+        .map(|p| (p.filter.clone(), p.token.clone()))
         .unwrap_or_default();
     config.upsert_profile(Profile {
         name: name.to_string(),
@@ -2075,6 +2068,7 @@ pub fn save_profile_at(
         port,
         host,
         address,
+        token,
         filter,
     });
     if let Some(parent) = path.parent() {
@@ -2465,6 +2459,7 @@ mod tests {
             port: None,
             address: None,
             description: None,
+            token: None,
             filter: FilterConfig::default(),
         });
         cfg.profiles[0].filter.enabled = true;
@@ -2521,6 +2516,7 @@ mod tests {
             port: Some(9999),
             host: Some("10.1.2.3".into()),
             address: None,
+            token: None,
             filter: FilterConfig::default(),
         };
         let plan = plan_for_profile(&cfg, &wifi, "tun7").await.unwrap();

@@ -55,7 +55,20 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
         ),
     };
 
-    let button_row = row![connect_btn, disconnect_btn,].spacing(10);
+    // Like `etphonehome usb`: connect over the cable without a saved profile.
+    let usb_btn = match app.connection_state() {
+        ConnectionState::Disconnected | ConnectionState::Error { .. } => {
+            button(text("Connect over USB"))
+                .padding(10)
+                .style(button::secondary)
+                .on_press(Message::ConnectUsb)
+        }
+        _ => button(text("Connect over USB"))
+            .padding(10)
+            .style(button::secondary),
+    };
+
+    let button_row = row![connect_btn, usb_btn, disconnect_btn,].spacing(10);
 
     // Connection status
     let status_text = match app.connection_state() {

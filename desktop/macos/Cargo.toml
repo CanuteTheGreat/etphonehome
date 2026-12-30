@@ -10,7 +10,7 @@ name = "etphonehome"
 path = "src/main.rs"
 
 [dependencies]
-etphonehome-common = { path = "../common", default-features = false, features = ["usb-libusb"] }
+etphonehome-common = { path = "../common", default-features = false, features = ["usb-libusb", "completions"] }
 
 tokio = { workspace = true }
 anyhow = { workspace = true }

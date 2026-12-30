@@ -198,7 +198,7 @@ else
 fi
 
 # --- 3. the shipped app refuses plaintext WiFi with a clear reason ---------
-if etphonehome wifi --host "$PHONE_IP" --port 9002 --token TlsTok456 --no-tls --interface etph0 >"$LOGS/client-plain-refused.log" 2>&1; then
+if etphonehome wifi --host "$PHONE_IP" --port 9002 --token TlsTok456 --no-tls --interface etph0 --reconnect=false >"$LOGS/client-plain-refused.log" 2>&1; then
   fail "plaintext connected to a phone that requires encryption"
 elif grep -q "requires an encrypted connection" "$LOGS/client-plain-refused.log" && ! ip link show etph0 >/dev/null 2>&1; then
   pass "phone requiring encryption refuses --no-tls with its reason, no TUN created"
@@ -218,7 +218,7 @@ else
   fail "wifi plaintext"
 fi
 stop $CLI
-if etphonehome wifi --host "$PHONE_IP" --port 9001 --token WrongTok --no-tls --interface etph0 >"$LOGS/client-badtok.log" 2>&1; then
+if etphonehome wifi --host "$PHONE_IP" --port 9001 --token WrongTok --no-tls --interface etph0 --reconnect=false >"$LOGS/client-badtok.log" 2>&1; then
   fail "wrong token connected"
 elif grep -q "invalid token" "$LOGS/client-badtok.log" && ! ip link show etph0 >/dev/null 2>&1; then
   pass "wrong token refused with 'invalid token', no TUN created"
@@ -228,7 +228,7 @@ else
 fi
 
 # --- 5. TLS with the wrong pairing token fails closed -----------------------
-if etphonehome wifi --host "$PHONE_IP" --port 9001 --token NotTheTok --interface etph0 >"$LOGS/client-tls-bad.log" 2>&1; then
+if etphonehome wifi --host "$PHONE_IP" --port 9001 --token NotTheTok --interface etph0 --reconnect=false >"$LOGS/client-tls-bad.log" 2>&1; then
   fail "TLS with wrong pairing token connected"
 elif grep -q "TLS handshake failed" "$LOGS/client-tls-bad.log"; then
   pass "TLS with the wrong pairing token fails closed (pin mismatch)"
@@ -333,17 +333,17 @@ else
 fi
 stop $CLI
 
-# --- 9. no reconnect without --reconnect ----------------------------------
+# --- 9. --reconnect=false turns the default (the config's auto_reconnect, true) off ---------
 BEFORE=$(handshakes hangup)
-etphonehome wifi --host "$PHONE_IP" --port 9003 --token RecTok --interface etph0 >"$LOGS/client-once.log" 2>&1 &
+etphonehome wifi --host "$PHONE_IP" --port 9003 --token RecTok --interface etph0 --reconnect=false >"$LOGS/client-once.log" 2>&1 &
 CLI=$!
 wait_for_iface etph0 || true
 sleep 6
 if ! kill -0 $CLI 2>/dev/null && [ $(($(handshakes hangup) - BEFORE)) -eq 1 ]; then
-  pass "without --reconnect the client exits after the phone disconnects"
+  pass "with --reconnect=false the client exits after the phone disconnects"
 else
   dump "$LOGS/client-once.log"
-  fail "reconnect should be off by default"
+  fail "--reconnect=false must turn reconnecting off"
 fi
 stop $CLI
 
@@ -386,7 +386,7 @@ else
   fail "pro: free phone refused its first computer"
 fi
 stop $CLI
-if ETPH_CLIENT_ID=e2e-computer-b ETPH_CLIENT_NAME=laptop-b timeout 30 etphonehome usb --port 8891 --interface etph0 >"$LOGS/pro-free-b.log" 2>&1; then
+if ETPH_CLIENT_ID=e2e-computer-b ETPH_CLIENT_NAME=laptop-b timeout 30 etphonehome usb --port 8891 --interface etph0 --reconnect=false >"$LOGS/pro-free-b.log" 2>&1; then
   fail "pro: a second computer connected to a free phone"
 elif grep -q "Pro required on the phone: the free version works with one computer (\"laptop-a\")" "$LOGS/pro-free-b.log" \
   && grep -q "nothing needs to be bought or licensed on this computer or router" "$LOGS/pro-free-b.log" && ! ip link show etph0 >/dev/null 2>&1; then

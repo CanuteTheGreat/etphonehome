@@ -19,6 +19,8 @@ ring = { workspace = true }
 rcgen = { workspace = true }
 mdns-sd = { workspace = true }
 clap = { workspace = true }
+clap_complete = { workspace = true, optional = true }
+clap_mangen = { workspace = true, optional = true }
 env_logger = { workspace = true }
 serde_json = { workspace = true }
 libc = "0.2"
@@ -35,7 +37,10 @@ rand_core = { version = "0.6", features = ["getrandom"] }
 # Bluetooth RFCOMM through BlueZ (Linux). On by default for the desktop
 # builds; the OpenWrt router build turns it off (routers have no BlueZ, and
 # it drags in libdbus).
-default = ["bluetooth", "usb-libusb"]
+default = ["bluetooth", "usb-libusb", "completions"]
+# Shell completions and the man page (`etphonehome completions`, `etphonehome man`).
+# Off for the OpenWrt router build, where flash space is tight.
+completions = ["dep:clap_complete", "dep:clap_mangen"]
 bluetooth = ["dep:bluer", "dep:futures", "dep:libdbus-sys"]
 # The built-in ADB host's USB side on macOS/Windows/BSD (Linux uses usbfs
 # directly and ignores this).

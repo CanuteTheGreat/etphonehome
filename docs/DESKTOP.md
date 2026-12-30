@@ -168,6 +168,53 @@ PHP GUI page and pfSense's own interface/gateway handling.
 Uninstall: `pkg delete pfSense-pkg-etph etphonehome` (the menu entry and
 service go with it); on OPNsense `pkg delete os-etph etphonehome`.
 
+## The window, the tray and the command line do the same things
+
+One list of settings (`SETTINGS` in `desktop/common/src/config.rs`) feeds `etphonehome config get|set`,
+the window's **Settings** page, `config.example.toml` (a test compares them) and the `--help` texts;
+`ci/parity.toml` lists every feature with its place on each side (command, window page, tray item,
+LuCI/UCI option, phone-app text), and the `parity` check in CI goes red when a command, flag or config key
+appears or disappears without a matching row there. What is still missing on a side is in
+`ci/parity-gaps.tsv` with a priority and a reason; that list may only get shorter.
+
+| Thing | Command line | Window (Linux, Windows) | Tray / menu bar |
+|---|---|---|---|
+| Connect over USB, no saved phone | `etphonehome usb` | Connection > **Connect over USB** | **Connect over USB** |
+| Connect to a saved phone | `etphonehome connect NAME` | Connection > Connect | **Connect to a saved phone** |
+| Find phones on the WiFi network | `etphonehome discover-wifi` | Profiles > **Find phones on WiFi** > Add as profile | - |
+| Pairing token of a phone | `save-profile NAME --token ...`, `forget-token NAME` | Profiles > Edit > **Pairing token** | - |
+| Rename a saved phone | `rename-profile OLD NEW` | Profiles > Edit > Name | - |
+| Defaults (reconnect, retries, adapter name, encryption, timeout, debug) | `config get`, `config set KEY VALUE` | **Settings** | - |
+
+The default for reconnecting, the retry limit and the adapter name is the same for every command
+(`usb`, `wifi`, `bluetooth`, `auto`, `connect`), the window and the config file; a flag wins for one run.
+`[advanced] timeout` is the time to wait for the phone when connecting, and `[advanced] debug = true`
+is the same as `RUST_LOG=debug`.
+
+The tray shows one plain text and one icon colour per state of the service (one list, `SessionState` in
+`desktop/common/src/daemon.rs`):
+
+| State | Menu text | Icon |
+|---|---|---|
+| idle | Not connected | grey |
+| connecting | Connecting to the phone (NAME)... | amber |
+| authorizing | Unlock the phone and tap Allow | amber |
+| connected | Connected (NAME) | green |
+| retrying | Waiting for the phone (NAME), trying again | amber |
+| waiting_for_phone | Phone found: open ETPH on the phone and tap OK | amber |
+| stopped | Stopped | grey |
+| failed | Stopped: the last error | red |
+| service down | The ETPH service is not running | red |
+
+`etphonehome ctl ACTION` takes `status`, `usb`, `connect NAME` or `disconnect` (a typo gets a suggestion). When the
+service is not running it says how to start it on this system: `sudo launchctl kickstart -k
+system/solutions.errant.etph` (macOS), `Start-Service ETPH` (Windows, Administrator PowerShell), `sudo service
+etphonehome start` (FreeBSD).
+
+Shell completions and the manual page: `etphonehome completions bash|zsh|fish`, `etphonehome man`. The Linux
+tarball has them in `completions/` and `etphonehome.1`; the FreeBSD package installs them under
+`/usr/local/share`.
+
 ## Linux
 
 See the README (CLI, GUI, distro packages, Bluetooth) and

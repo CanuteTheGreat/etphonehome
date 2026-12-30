@@ -103,7 +103,15 @@ pub fn builder_with_spec(spec: &str) -> env_logger::Builder {
 }
 
 /// Install the structured logger for the process (standard error). Call once, first thing in `main`.
+///
+/// `[advanced] debug = true` in the config turns the default level (not an explicit
+/// ETPH_LOG / RUST_LOG) up to `debug`.
 pub fn init(default: &str) {
+    let default = if default == "info" && crate::config::debug_enabled() {
+        "debug"
+    } else {
+        default
+    };
     let _ = builder(default).try_init();
 }
 

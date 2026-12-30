@@ -372,7 +372,7 @@ class MainActivity : AppCompatActivity() {
         }
         wifiIpText.setOnClickListener {
             if (wifiIp == null) return@setOnClickListener
-            val cmd = WifiText.desktopCommand(wifiIp, TetherService.DEFAULT_PORT, token)
+            val cmd = WifiText.clipboardCommand(wifiIp, TetherService.DEFAULT_PORT, token)
             (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                 .setPrimaryClip(android.content.ClipData.newPlainText("etphonehome", cmd))
             Toast.makeText(this, "Command copied", Toast.LENGTH_SHORT).show()

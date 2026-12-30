@@ -95,7 +95,7 @@ pub struct Reply {
     pub ok: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
-    /// idle | connecting | authorizing | connected | retrying | stopped | failed
+    /// One of `SessionState::as_str()` (the list is the enum below).
     #[serde(default)]
     pub state: String,
     /// What the session was started for ("USB", or the profile name).
@@ -117,6 +117,110 @@ pub struct Reply {
     pub profiles: Vec<String>,
     #[serde(default)]
     pub version: String,
+}
+
+/// Every state a session can be in, as the service reports it (`Reply.state`, the status
+/// file's `state`). The ONE list: host.rs writes these, the tray and the GUI show
+/// `plain_text` and `colour`, `etphonehome ctl` prints the name; a test walks `ALL`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionState {
+    Idle,
+    Connecting,
+    Authorizing,
+    Connected,
+    Retrying,
+    /// USB phone found but the app on it has not said yes yet.
+    WaitingForPhone,
+    Stopped,
+    Failed,
+    /// Not a session state: the tray could not reach the service at all.
+    ServiceDown,
+}
+
+impl SessionState {
+    pub const ALL: [SessionState; 9] = [
+        SessionState::Idle,
+        SessionState::Connecting,
+        SessionState::Authorizing,
+        SessionState::Connected,
+        SessionState::Retrying,
+        SessionState::WaitingForPhone,
+        SessionState::Stopped,
+        SessionState::Failed,
+        SessionState::ServiceDown,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SessionState::Idle => "idle",
+            SessionState::Connecting => "connecting",
+            SessionState::Authorizing => "authorizing",
+            SessionState::Connected => "connected",
+            SessionState::Retrying => "retrying",
+            SessionState::WaitingForPhone => "waiting_for_phone",
+            SessionState::Stopped => "stopped",
+            SessionState::Failed => "failed",
+            SessionState::ServiceDown => "service-down",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<SessionState> {
+        Self::ALL.into_iter().find(|v| v.as_str() == s)
+    }
+
+    /// What a person reads in the tray menu / GUI / LuCI. `what` is the session's name
+    /// ("USB" or the profile), `error` the last error if any.
+    pub fn plain_text(self, what: &str, error: Option<&str>) -> String {
+        let of = if what.is_empty() {
+            String::new()
+        } else {
+            format!(" ({what})")
+        };
+        match self {
+            SessionState::Idle => "Not connected".into(),
+            SessionState::Connecting => format!("Connecting to the phone{of}..."),
+            SessionState::Authorizing => "Unlock the phone and tap Allow".into(),
+            SessionState::Connected => format!("Connected{of}"),
+            SessionState::Retrying => format!("Waiting for the phone{of}, trying again"),
+            SessionState::WaitingForPhone => {
+                "Phone found: open ETPH on the phone and tap OK".into()
+            }
+            SessionState::Stopped => "Stopped".into(),
+            SessionState::Failed => match error {
+                Some(e) if !e.is_empty() => format!("Stopped: {}", e.lines().next().unwrap_or("")),
+                _ => "Stopped because of an error".into(),
+            },
+            SessionState::ServiceDown => "The ETPH service is not running".into(),
+        }
+    }
+
+    /// Icon colour: green connected, amber while the phone needs something or we wait,
+    /// red failed or service down, grey otherwise.
+    pub fn colour(self) -> [u8; 3] {
+        match self {
+            SessionState::Connected => [0x2e, 0xa0, 0x43],
+            SessionState::Connecting
+            | SessionState::Authorizing
+            | SessionState::Retrying
+            | SessionState::WaitingForPhone => [0xe0, 0xa1, 0x00],
+            SessionState::Failed | SessionState::ServiceDown => [0xcf, 0x22, 0x2e],
+            SessionState::Idle | SessionState::Stopped => [0x8c, 0x95, 0x9f],
+        }
+    }
+
+    /// A session is in progress (the Disconnect item is enabled).
+    pub fn is_busy(self) -> bool {
+        !matches!(
+            self,
+            SessionState::Idle | SessionState::Stopped | SessionState::Failed
+        )
+    }
+}
+
+impl std::fmt::Display for SessionState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 struct Running {
@@ -166,7 +270,7 @@ impl Default for Options {
     }
 }
 
-fn usb_plan(port: u16, interface: &str, status: Arc<StatusFile>) -> SessionPlan {
+fn usb_plan(port: u16, interface: &str, status: Arc<StatusFile>, timeout: Duration) -> SessionPlan {
     SessionPlan {
         target: Target::Tcp {
             opts: ConnectOptions {
@@ -174,7 +278,7 @@ fn usb_plan(port: u16, interface: &str, status: Arc<StatusFile>) -> SessionPlan 
                 capabilities: capabilities::USB,
                 token: None,
                 tls: false,
-                timeout: Duration::from_secs(10),
+                timeout,
             },
             adb_port: Some(port),
         },
@@ -209,15 +313,15 @@ fn status_reply(state: &State, opts: &Options) -> Reply {
         .unwrap_or_default();
     let mut reply = Reply {
         ok: true,
-        state: "idle".into(),
+        state: SessionState::Idle.as_str().into(),
         profiles,
         version: env!("CARGO_PKG_VERSION").into(),
         ..Default::default()
     };
     if let Some(r) = &state.running {
         let s = r.status.snapshot();
-        reply.state = if r.task.is_finished() && s.state != "failed" {
-            "stopped".into()
+        reply.state = if r.task.is_finished() && s.state != SessionState::Failed.as_str() {
+            SessionState::Stopped.as_str().into()
         } else {
             s.state
         };
@@ -280,7 +384,12 @@ async fn start(st: &mut State, req: &Request, opts: &Options) -> Result<()> {
             let status = StatusFile::new(status_path, "usb", "USB", &opts.interface);
             (
                 "USB".to_string(),
-                usb_plan(opts.usb_port, &opts.interface, status),
+                usb_plan(
+                    opts.usb_port,
+                    &opts.interface,
+                    status,
+                    opts.load_config().unwrap_or_default().connect_timeout(),
+                ),
             )
         }
         (None, Some(m)) => bail!("unknown mode {m:?} (usb, or a saved profile)"),

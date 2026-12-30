@@ -59,6 +59,12 @@ pub struct Profile {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
 
+    /// The pairing token of this phone (WiFi, Bluetooth). One per profile, as in the
+    /// app; the older global `[auth] wifi_token` / `bluetooth_token` still work as the
+    /// fallback for profiles that have none (see `Config::token_for`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+
     // Traffic filtering
     #[serde(default, skip_serializing_if = "is_filter_default")]
     pub filter: FilterConfig,
@@ -110,12 +116,14 @@ fn default_true() -> bool {
 /// Advanced settings
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdvancedSettings {
+    /// Same as `RUST_LOG=debug` (an explicit ETPH_LOG / RUST_LOG wins).
     #[serde(default)]
     pub debug: bool,
+    /// Seconds to wait for the phone when connecting.
     #[serde(default = "default_timeout")]
     pub timeout: u64,
-    #[serde(default = "default_buffer_size")]
-    pub buffer_size: usize,
+    // `buffer_size` was read and never used; old files that still have it load fine
+    // (unknown keys are ignored) and it is dropped on the next save.
 }
 
 // Default values
@@ -128,11 +136,7 @@ fn default_interface() -> String {
 }
 
 fn default_timeout() -> u64 {
-    30
-}
-
-fn default_buffer_size() -> usize {
-    100
+    10
 }
 
 impl Default for DefaultSettings {
@@ -150,7 +154,6 @@ impl Default for AdvancedSettings {
         Self {
             debug: false,
             timeout: default_timeout(),
-            buffer_size: default_buffer_size(),
         }
     }
 }
@@ -303,6 +306,302 @@ impl Config {
     pub fn list_profiles(&self) -> Vec<String> {
         self.profiles.iter().map(|p| p.name.clone()).collect()
     }
+
+    /// The pairing token to use for `profile`: its own, else the old global
+    /// `[auth]` token of its type (USB never sends one).
+    pub fn token_for(&self, profile: &Profile) -> Option<String> {
+        let own = profile
+            .token
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty());
+        let old = match profile.connection_type {
+            ConnectionType::Usb => return None,
+            ConnectionType::Wifi => self.auth.wifi_token.as_str(),
+            ConnectionType::Bluetooth => self.auth.bluetooth_token.as_str(),
+        };
+        own.or_else(|| Some(old.trim()).filter(|t| !t.is_empty()))
+            .map(str::to_string)
+    }
+
+    /// How long to wait for the phone when connecting (`[advanced] timeout`).
+    pub fn connect_timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(self.advanced.timeout.clamp(1, 600))
+    }
+
+    /// Rename a profile. Errors when `from` is missing or `to` is taken.
+    pub fn rename_profile(&mut self, from: &str, to: &str) -> Result<()> {
+        let to = to.trim();
+        anyhow::ensure!(!to.is_empty(), "The new name must not be empty");
+        if from != to && self.get_profile(to).is_some() {
+            anyhow::bail!("A profile named '{to}' already exists");
+        }
+        let p = self
+            .profiles
+            .iter_mut()
+            .find(|p| p.name == from)
+            .with_context(|| format!("Profile '{from}' not found"))?;
+        p.name = to.to_string();
+        Ok(())
+    }
+
+    /// Remove the pairing token of `name`: its own and the old global one of its type.
+    /// Returns whether anything was removed.
+    pub fn forget_token(&mut self, name: &str) -> Result<bool> {
+        let p = self
+            .profiles
+            .iter_mut()
+            .find(|p| p.name == name)
+            .with_context(|| format!("Profile '{name}' not found"))?;
+        let mut removed = p.token.take().is_some();
+        let global = match p.connection_type {
+            ConnectionType::Usb => None,
+            ConnectionType::Wifi => Some(&mut self.auth.wifi_token),
+            ConnectionType::Bluetooth => Some(&mut self.auth.bluetooth_token),
+        };
+        if let Some(g) = global {
+            removed |= !g.is_empty();
+            g.clear();
+        }
+        Ok(removed)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// One table of settings. cli.rs (`config get|set`, --help), config.example.toml, the
+// GUI settings form and openwrt/uci-cli-map.tsv are built from or tested against it,
+// so a name, default or allowed value is written down once (ci/parity.toml records it).
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Kind {
+    Bool,
+    Uint { min: u64, max: u64 },
+    Text,
+}
+
+#[derive(Debug)]
+pub struct Setting {
+    pub section: &'static str,
+    pub name: &'static str,
+    /// As it is written in the TOML file.
+    pub default: &'static str,
+    /// Allowed values in words, shown in help and in the example file.
+    pub allowed: &'static str,
+    /// One plain sentence.
+    pub text: &'static str,
+    /// The command line flag that overrides it for one run ("-" = none).
+    pub flag: &'static str,
+    pub kind: Kind,
+}
+
+impl Setting {
+    pub fn key(&self) -> String {
+        format!("{}.{}", self.section, self.name)
+    }
+}
+
+pub const SETTINGS: &[Setting] = &[
+    Setting {
+        section: "default",
+        name: "auto_reconnect",
+        default: "true",
+        allowed: "true or false",
+        text: "Connect again when the connection drops",
+        flag: "--reconnect",
+        kind: Kind::Bool,
+    },
+    Setting {
+        section: "default",
+        name: "max_retries",
+        default: "0",
+        allowed: "a number; 0 = keep trying",
+        text: "How many connection attempts before giving up",
+        flag: "--max-retries",
+        kind: Kind::Uint {
+            min: 0,
+            max: 1_000_000,
+        },
+    },
+    Setting {
+        section: "default",
+        name: "interface",
+        default: "etph0",
+        allowed: "a name of 1 to 15 characters",
+        text: "Name of the network adapter this program creates",
+        flag: "--interface",
+        kind: Kind::Text,
+    },
+    Setting {
+        section: "auth",
+        name: "tls_enabled",
+        default: "true",
+        allowed: "true or false",
+        text: "Encrypt WiFi connections (turn off only if the app's 'Require encryption' is off)",
+        flag: "--no-tls",
+        kind: Kind::Bool,
+    },
+    Setting {
+        section: "advanced",
+        name: "timeout",
+        default: "10",
+        allowed: "seconds, 1 to 600",
+        text: "How long to wait for the phone when connecting",
+        flag: "-",
+        kind: Kind::Uint { min: 1, max: 600 },
+    },
+    Setting {
+        section: "advanced",
+        name: "debug",
+        default: "false",
+        allowed: "true or false",
+        text: "Write detailed log lines (same as RUST_LOG=debug; RUST_LOG or ETPH_LOG win)",
+        flag: "-",
+        kind: Kind::Bool,
+    },
+    Setting {
+        section: "gui",
+        name: "dark_mode",
+        default: "false",
+        allowed: "true or false",
+        text: "Dark colours in the desktop app",
+        flag: "-",
+        kind: Kind::Bool,
+    },
+];
+
+/// (section, heading comment, extra lines after its settings)
+const SECTIONS: &[(&str, &str, &str)] = &[
+    (
+        "default",
+        "Defaults for every connection (a command line flag wins for one run)",
+        "",
+    ),
+    (
+        "auth",
+        "Encryption and the old global tokens",
+        "# Pairing tokens belong to a profile now: token = \"...\" under [[profiles]]\n\
+         # (etphonehome save-profile NAME --token ...). These two are only the fallback\n\
+         # for profiles that have no token of their own:\n\
+         # wifi_token = \"\"\n# bluetooth_token = \"\"\n",
+    ),
+    ("advanced", "Advanced", ""),
+    ("gui", "Desktop app (the app saves these itself)", ""),
+];
+
+pub fn find_setting(key: &str) -> Option<&'static Setting> {
+    SETTINGS.iter().find(|s| s.key() == key)
+}
+
+/// The generated part of config.example.toml: every setting, its text, allowed values
+/// and default. `config.example.toml` holds exactly this between its BEGIN/END lines
+/// (a test compares them).
+pub fn settings_example() -> String {
+    let mut out = String::new();
+    for (i, (section, heading, extra)) in SECTIONS.iter().enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(&format!("# {heading}\n[{section}]\n"));
+        for s in SETTINGS.iter().filter(|s| s.section == *section) {
+            let value = match s.kind {
+                Kind::Text => format!("\"{}\"", s.default),
+                _ => s.default.to_string(),
+            };
+            out.push_str(&format!(
+                "# {} ({})\n{} = {}\n",
+                s.text, s.allowed, s.name, value
+            ));
+        }
+        out.push_str(extra);
+    }
+    out
+}
+
+/// The value of setting `key` (as written in the file).
+pub fn get_setting(cfg: &Config, key: &str) -> Result<String> {
+    Ok(match key {
+        "default.auto_reconnect" => cfg.default.auto_reconnect.to_string(),
+        "default.max_retries" => cfg.default.max_retries.to_string(),
+        "default.interface" => cfg.default.interface.clone(),
+        "auth.tls_enabled" => cfg.auth.tls_enabled.to_string(),
+        "advanced.timeout" => cfg.advanced.timeout.to_string(),
+        "advanced.debug" => cfg.advanced.debug.to_string(),
+        "gui.dark_mode" => cfg.gui.dark_mode.to_string(),
+        _ => return Err(unknown_setting(key)),
+    })
+}
+
+fn unknown_setting(key: &str) -> anyhow::Error {
+    let keys: Vec<String> = SETTINGS.iter().map(|s| s.key()).collect();
+    anyhow::anyhow!(
+        "unknown setting '{key}'; the settings are: {}",
+        keys.join(", ")
+    )
+}
+
+/// Check `value` against the table and store it.
+pub fn set_setting(cfg: &mut Config, key: &str, value: &str) -> Result<()> {
+    let s = find_setting(key).ok_or_else(|| unknown_setting(key))?;
+    let value = value.trim();
+    let bad = |why: &str| {
+        anyhow::anyhow!(
+            "{key}: '{value}' is not allowed ({why}); allowed: {}",
+            s.allowed
+        )
+    };
+    match s.kind {
+        Kind::Bool => {
+            let b = match value.to_ascii_lowercase().as_str() {
+                "true" | "on" | "yes" | "1" => true,
+                "false" | "off" | "no" | "0" => false,
+                _ => return Err(bad("not true or false")),
+            };
+            match key {
+                "default.auto_reconnect" => cfg.default.auto_reconnect = b,
+                "auth.tls_enabled" => cfg.auth.tls_enabled = b,
+                "advanced.debug" => cfg.advanced.debug = b,
+                _ => cfg.gui.dark_mode = b,
+            }
+        }
+        Kind::Uint { min, max } => {
+            let n: u64 = value.parse().map_err(|_| bad("not a number"))?;
+            if n < min || n > max {
+                return Err(bad("out of range"));
+            }
+            match key {
+                "default.max_retries" => cfg.default.max_retries = n as u32,
+                _ => cfg.advanced.timeout = n,
+            }
+        }
+        Kind::Text => {
+            let ok = !value.is_empty()
+                && value.len() <= 15
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.');
+            if !ok {
+                return Err(bad("letters, digits, - _ . only"));
+            }
+            cfg.default.interface = value.to_string();
+        }
+    }
+    Ok(())
+}
+
+/// `[advanced] debug` of the config this process would read, without logging or failing
+/// (the logger is not up yet). Looks at `--config PATH` on the command line, then
+/// $ETPHONEHOME_CONFIG, then the default path.
+pub fn debug_enabled() -> bool {
+    let args: Vec<String> = std::env::args().collect();
+    let from_args = args
+        .windows(2)
+        .find(|w| w[0] == "--config")
+        .map(|w| PathBuf::from(&w[1]));
+    let path = from_args.or_else(|| Config::default_path().ok());
+    path.filter(|p| p.exists())
+        .and_then(|p| Config::load(p).ok())
+        .is_some_and(|c| c.advanced.debug)
 }
 
 /// Follow `path` through any symlinks to the file that should actually be written.
@@ -493,6 +792,141 @@ mod tests {
         );
     }
 
+    const BEGIN: &str = "# BEGIN settings (generated from SETTINGS in config.rs; cargo test rewrites it with UPDATE_EXAMPLE=1)\n";
+    const END: &str = "# END settings\n";
+
+    fn example_with(block: &str, old: &str) -> String {
+        let a = old.find(BEGIN).expect("BEGIN line") + BEGIN.len();
+        let b = old.find(END).expect("END line");
+        format!("{}{}{}", &old[..a], block, &old[b..])
+    }
+
+    #[test]
+    fn example_file_settings_are_the_settings_table() {
+        let text = include_str!("../../config.example.toml");
+        let want = example_with(&settings_example(), text);
+        if std::env::var_os("UPDATE_EXAMPLE").is_some() {
+            let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+            std::fs::write(root.join("../config.example.toml"), &want).unwrap();
+            std::fs::write(root.join("../../config.example.toml"), &want).unwrap();
+            return;
+        }
+        assert_eq!(
+            text, want,
+            "config.example.toml differs from SETTINGS: run `UPDATE_EXAMPLE=1 cargo test -p etphonehome-common example_file_settings`"
+        );
+    }
+
+    #[test]
+    fn settings_table_defaults_are_the_real_defaults() {
+        let cfg = Config::default();
+        for s in SETTINGS {
+            let shown = get_setting(&cfg, &s.key()).unwrap();
+            assert_eq!(shown, s.default, "{}", s.key());
+        }
+        // The table lists every setting the config has (profiles and tokens aside).
+        let keys = crate::cli::config_keys();
+        for k in keys.iter().filter(|k| {
+            !k.starts_with("profiles.") && !k.starts_with("auth.") || *k == "auth.tls_enabled"
+        }) {
+            assert!(
+                find_setting(k).is_some(),
+                "{k} is a config key but not in SETTINGS"
+            );
+        }
+    }
+
+    #[test]
+    fn set_setting_checks_the_allowed_values() {
+        let mut c = Config::default();
+        set_setting(&mut c, "default.auto_reconnect", "off").unwrap();
+        assert!(!c.default.auto_reconnect);
+        set_setting(&mut c, "default.max_retries", "7").unwrap();
+        assert_eq!(c.default.max_retries, 7);
+        set_setting(&mut c, "default.interface", "tun9").unwrap();
+        assert_eq!(c.default.interface, "tun9");
+        set_setting(&mut c, "advanced.timeout", "60").unwrap();
+        assert_eq!(c.connect_timeout().as_secs(), 60);
+        for (k, v) in [
+            ("advanced.timeout", "0"),
+            ("advanced.timeout", "601"),
+            ("default.interface", "this-name-is-too-long"),
+            ("default.interface", "a b"),
+            ("auth.tls_enabled", "maybe"),
+            ("default.max_retries", "-1"),
+            ("nope.key", "1"),
+        ] {
+            assert!(set_setting(&mut c, k, v).is_err(), "{k}={v}");
+        }
+        let e = set_setting(&mut c, "default.interfac", "x")
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("default.interface"), "{e}");
+    }
+
+    #[test]
+    fn old_config_with_buffer_size_still_loads_and_drops_it() {
+        let c: Config =
+            toml::from_str("[advanced]\ndebug = true\ntimeout = 30\nbuffer_size = 100\n").unwrap();
+        assert!(c.advanced.debug && c.advanced.timeout == 30);
+        assert!(!toml::to_string(&c).unwrap().contains("buffer_size"));
+    }
+
+    #[test]
+    fn token_per_profile_with_the_old_global_token_as_fallback() {
+        let mut c = Config::default();
+        c.auth.wifi_token = "old".into();
+        let mut p = Profile {
+            name: "a".into(),
+            connection_type: ConnectionType::Wifi,
+            description: None,
+            port: None,
+            host: Some("h".into()),
+            address: None,
+            token: None,
+            filter: FilterConfig::default(),
+        };
+        assert_eq!(c.token_for(&p).as_deref(), Some("old"));
+        p.token = Some(" own ".into());
+        assert_eq!(c.token_for(&p).as_deref(), Some("own"));
+        p.connection_type = ConnectionType::Usb;
+        assert_eq!(c.token_for(&p), None, "USB never sends a token");
+        p.connection_type = ConnectionType::Bluetooth;
+        p.token = None;
+        assert_eq!(
+            c.token_for(&p),
+            None,
+            "the WiFi token is not used for Bluetooth"
+        );
+    }
+
+    #[test]
+    fn rename_and_forget_token() {
+        let mut c = Config::default();
+        c.auth.wifi_token = "old".into();
+        for (n, t) in [("a", Some("T1")), ("b", None)] {
+            c.upsert_profile(Profile {
+                name: n.into(),
+                connection_type: ConnectionType::Wifi,
+                description: None,
+                port: None,
+                host: Some("h".into()),
+                address: None,
+                token: t.map(str::to_string),
+                filter: FilterConfig::default(),
+            });
+        }
+        assert!(c.rename_profile("a", "b").is_err(), "name taken");
+        assert!(c.rename_profile("zz", "c").is_err(), "missing");
+        c.rename_profile("a", "c").unwrap();
+        assert!(c.get_profile("a").is_none() && c.get_profile("c").is_some());
+        assert!(c.forget_token("c").unwrap());
+        assert_eq!(c.get_profile("c").unwrap().token, None);
+        assert_eq!(c.auth.wifi_token, "", "the old shared token goes too");
+        assert!(!c.forget_token("c").unwrap(), "nothing left to forget");
+        assert!(c.forget_token("nope").is_err());
+    }
+
     #[test]
     fn test_config_default() {
         let config = Config::default();
@@ -658,6 +1092,7 @@ mod tests {
             port: Some(8888),
             host: Some("192.168.1.100".to_string()),
             address: None,
+            token: None,
             filter: FilterConfig::default(),
         };
 

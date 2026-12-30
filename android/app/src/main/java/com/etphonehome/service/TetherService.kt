@@ -280,7 +280,7 @@ class TetherService : Service() {
             if (ip == null) {
                 "WiFi is not connected."
             } else {
-                "On the computer run:\n  sudo etphonehome wifi --host $ip --token $token" +
+                "Linux/FreeBSD computer: export ETPH_TOKEN=$token, then run\n  sudo -E etphonehome wifi --host $ip\nWindows/macOS: add this phone in the ET Phone Home app" +
                     (if (requireTls) "" else "\n(encryption not required: --no-tls also works)") +
                     "\nRouter (OpenWrt/GL.iNet): LuCI > Network > Phone uplink, WiFi, phone $ip, token $token"
             },
@@ -401,8 +401,9 @@ class TetherService : Service() {
         val token = TokenManager.getBluetoothToken(this)
         Log.i(tag, "Bluetooth server listening as ${adapter.name}")
         waiting(
-            "Pair the computer with this phone, then run:\n" +
-                "  ${BluetoothText.desktopCommand(adapter.name, token)}",
+            "Pair the computer with this phone. Linux: export ETPH_TOKEN=$token, then run\n" +
+                "  ${BluetoothText.desktopCommand(adapter.name)}\n" +
+                "Windows/macOS: add this phone in the ET Phone Home app",
         )
         val loop = SessionLoop<BluetoothSocket>(
             accept = { server.accept() },

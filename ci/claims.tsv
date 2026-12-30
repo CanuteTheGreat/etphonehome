@@ -117,3 +117,17 @@ ipv6-macos	README.md	IPv6 through the tunnel (macOS computers)	desktop/packaging
 ipv6-macos	README.md	IPv6 through the tunnel (macOS computers)	desktop/packaging/macos/e2e.sh	IPv6 tunnel address fd65:7470:6800::1 on
 pro-direct	README.md	ETPH Pro bought on errant.solutions	android/core/src/test/kotlin/com/etphonehome/pro/LicenseVerifierTest.kt	fun wrongKeyProductVersionAndTamper
 pro-direct	README.md	ETPH Pro bought on errant.solutions	android/core/src/test/kotlin/com/etphonehome/pro/LicenseVerifierTest.kt	fun serverVectorsVerify
+settings-one-table	README.md	One set of settings everywhere	desktop/common/src/config.rs	fn example_file_settings_are_the_settings_table
+settings-one-table	README.md	One set of settings everywhere	desktop/common/src/config.rs	fn settings_table_defaults_are_the_real_defaults
+settings-one-table	README.md	One set of settings everywhere	desktop/gui/src/app.rs	fn the_settings_form_has_one_row_per_entry_of_the_settings_table
+settings-one-table	README.md	One set of settings everywhere	desktop/linux/tests/cli.rs	fn config_get_and_set_write_the_real_example_file_and_keep_its_phones
+settings-one-table	README.md	One set of settings everywhere	desktop/linux/tests/cli.rs	fn ad_hoc_commands_use_the_config_defaults_unless_a_flag_is_given
+settings-one-table	README.md	One set of settings everywhere	desktop/linux/tests/cli.rs	fn debug_in_the_config_turns_the_log_level_up_but_an_explicit_level_wins
+settings-one-table	README.md	One set of settings everywhere	openwrt/test/uci-map-test.py	default of {opt!r}: table
+settings-one-table	README.md	One set of settings everywhere	.forgejo/workflows/parity.yml	check-parity.py --etphonehome
+plain-help	README.md	Plain help, shell completions and a manual page	desktop/common/src/cli.rs	fn help_is_at_most_80_columns_everywhere
+plain-help	README.md	Plain help, shell completions and a manual page	desktop/common/src/cli.rs	fn every_visible_command_is_in_one_group_with_one_plain_line
+plain-help	README.md	Plain help, shell completions and a manual page	desktop/common/src/cli.rs	fn a_command_without_arguments_shows_help_and_a_typo_gets_a_suggestion
+plain-help	README.md	Plain help, shell completions and a manual page	desktop/linux/tests/cli.rs	fn completions_and_the_man_page_are_printed
+plain-help	README.md	Plain help, shell completions and a manual page	.forgejo/workflows/parity.yml	check-help.py
+plain-help	README.md	Plain help, shell completions and a manual page	.forgejo/scripts/package.sh	completions/etphonehome.bash

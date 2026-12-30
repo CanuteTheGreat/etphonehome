@@ -110,23 +110,60 @@ Wi-Fi, which would loop).
 ```sh
 uci set network.phone=interface
 uci set network.phone.proto=etph
-uci set network.phone.transport=usb          # or: wifi
+uci set network.phone.transport=usb          # or: wifi, auto
 # uci set network.phone.host=192.168.8.153   # wifi: the phone's address
 # uci set network.phone.token=XXXXXXXXXXXXXXXX
-uci set network.phone.metric=10
+# uci set network.phone.metric=10            # optional: route priority (unset = 0)
 uci add_list firewall.@zone[1].network=phone # the wan zone: NAT for the LAN
 uci commit; /etc/init.d/network restart; /etc/init.d/firewall reload
 ifstatus phone
 ```
 
-Options: `transport` (usb | wifi | auto: USB when a phone is plugged in,
-otherwise Wi-Fi), `host`, `port` (8888), `token`, `tls` (1), `serial` (the
-phone's USB serial when several are plugged in), `ipaddr` (tunnel
-address, default `10.0.0.1/24`: change it if your LAN uses 10.0.0.0/24),
-`peeraddr`, plus the usual `metric`, `defaultroute`, `peerdns`, `dns`.
-Router-wide: `/etc/config/etph` (`keygen`: create the router's adb key at
-boot). With `option auto '0'` a usb/auto uplink is started when a phone is
-plugged in and stopped when it is unplugged. Logs: `logread -e etph` (structured `key=value` lines; level via the interface option `loglevel`, see [LOGGING.md](LOGGING.md)).
+Options (the same table, with the matching `etphonehome` flag, is in
+`openwrt/uci-cli-map.tsv`; `openwrt/test/uci-map-test.py` checks it against
+the scripts and the LuCI form). "-" means no default or no flag.
+
+| UCI option | CLI flag | Default | Values | In LuCI |
+|---|---|---|---|---|
+| `transport` | subcommand `usb` / `wifi` / `auto` | `usb` | `usb`, `wifi`, `auto` | yes |
+| `host` | `--host` | - | phone address | yes (wifi, auto) |
+| `port` | `--port` (auto: also `--wifi-port`) | `8888` | port | yes |
+| `token` | `$ETPH_TOKEN` (`--token`) | - | pairing token | yes (wifi, auto) |
+| `tls` | `--no-tls` when `0` | `1` | `0`, `1` | yes (wifi, auto) |
+| `serial` | `--adb-serial` | - | USB serial | yes (usb, auto) |
+| `usb_link` | `--usb-link` | `auto` | `auto`, `aoa`, `adb` | yes (usb, auto) |
+| `ipaddr` | `--tun-address` | `10.0.0.1/24` | `A.B.C.D/prefix` | yes |
+| `peeraddr` | `--tun-peer` | next address | `A.B.C.D` | yes |
+| `defaultroute` | - (netifd) | `1` | `0`, `1` | yes |
+| `peerdns` | - (netifd) | `1` | `0`, `1` | yes |
+| `dns` | - (netifd) | - | IPv4 list | yes |
+| `metric` | - (netifd) | `0` | number | yes |
+| `loglevel` | - (`RUST_LOG`) | `info` | `error`, `warn`, `info`, `debug` (`trace`) | yes |
+| `auto` | - | `1` | `0`, `1` | no |
+
+The script always passes `--reconnect --max-retries 0` (retry forever).
+Router-wide: `/etc/config/etph` (`keygen`, default `1`: create the router's
+adb key at boot). With `option auto '0'` a usb uplink is started when a
+phone is plugged in and stopped when it is unplugged (an `auto` uplink is
+started on plug-in, and falls back to Wi-Fi when unplugged).
+
+**`auto` is a router-only transport.** The desktop and Android apps have
+profile types usb, wifi and bluetooth only; `auto` (USB when a phone is
+plugged in, else Wi-Fi given `host` and `token`) exists only in the
+router's UCI/LuCI, because a router has no one to pick a cable or network
+each time. **Bluetooth is not a transport on routers** (OpenWrt rarely has
+BlueZ); LuCI says so.
+
+**TLS** (`tls`) applies to the Wi-Fi part of `wifi` and `auto` uplinks;
+USB links are not TLS (the cable is the link). Turn it off only when the
+app's "Require encryption" switch is off.
+
+**DNS**: the phone's DNS server is used unless `peerdns` is `0`; servers in
+`dns` are always added, whatever `peerdns` is (LuCI shows the field
+always and says so). Lower `metric` wins when several uplinks are up.
+
+Logs: `logread -e etph` (structured `key=value` lines; level via `loglevel`,
+see [LOGGING.md](LOGGING.md)).
 Status for scripts: `/var/run/etph/<interface>.json`.
 
 ## How it works

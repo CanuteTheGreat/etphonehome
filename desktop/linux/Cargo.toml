@@ -19,6 +19,7 @@ env_logger = { workspace = true }
 libc = "0.2"
 
 [features]
-default = ["bluetooth"]
+default = ["bluetooth", "completions"]
+completions = ["etphonehome-common/completions"]
 # `--no-default-features` = the OpenWrt router build (no BlueZ/libdbus).
 bluetooth = ["etphonehome-common/bluetooth"]

@@ -1,33 +1,57 @@
 # ET Phone Home - Configuration File
-# This file contains connection profiles for quick access
+# Saved phones ("profiles") and the default settings.
+# Change a setting without editing this file:  etphonehome config set default.interface tun5
+# Add a phone:  etphonehome save-profile NAME --type wifi --host ADDRESS --token TOKEN
+# Use it:       sudo etphonehome connect NAME
 
-# Default connection settings
+# BEGIN settings (generated from SETTINGS in config.rs; cargo test rewrites it with UPDATE_EXAMPLE=1)
+# Defaults for every connection (a command line flag wins for one run)
 [default]
-# Auto-reconnect on disconnect (true/false)
+# Connect again when the connection drops (true or false)
 auto_reconnect = true
-# Maximum retry attempts (0 = infinite)
+# How many connection attempts before giving up (a number; 0 = keep trying)
 max_retries = 0
-# TUN interface name
+# Name of the network adapter this program creates (a name of 1 to 15 characters)
 interface = "etph0"
 
-# Desktop GUI preferences (the GUI saves these itself; auto_reconnect above is shared)
-[gui]
-dark_mode = false
+# Encryption and the old global tokens
+[auth]
+# Encrypt WiFi connections (turn off only if the app's 'Require encryption' is off) (true or false)
+tls_enabled = true
+# Pairing tokens belong to a profile now: token = "..." under [[profiles]]
+# (etphonehome save-profile NAME --token ...). These two are only the fallback
+# for profiles that have no token of their own:
+# wifi_token = ""
+# bluetooth_token = ""
 
-# Connection profiles
-# You can define multiple profiles and use them with: etphonehome connect <profile-name>
+# Advanced
+[advanced]
+# How long to wait for the phone when connecting (seconds, 1 to 600)
+timeout = 10
+# Write detailed log lines (same as RUST_LOG=debug; RUST_LOG or ETPH_LOG win) (true or false)
+debug = false
+
+# Desktop app (the app saves these itself)
+[gui]
+# Dark colours in the desktop app (true or false)
+dark_mode = false
+# END settings
+
+# Saved phones. Each has its own pairing token (the one the phone app shows).
+# Keep this file private: it holds the tokens (etphonehome saves it with mode 0600).
 
 [[profiles]]
 name = "usb"
 type = "usb"
 port = 8888
-description = "USB connection via ADB"
+description = "USB cable"
 
 [[profiles]]
 name = "home-wifi"
 type = "wifi"
 host = "192.168.1.100"
 port = 8888
+token = "AbC123XyZ4567890"
 description = "Home WiFi network"
 
 [[profiles]]
@@ -35,27 +59,12 @@ name = "work-wifi"
 type = "wifi"
 host = "192.168.0.50"
 port = 8888
+token = "Qw9Er5Ty2Ui8Op1A"
 description = "Work WiFi network"
 
 [[profiles]]
 name = "my-phone-bt"
 type = "bluetooth"
 address = "AA:BB:CC:DD:EE:FF"
+token = "Zx3Cv7Bn1Mq4Wr6S"
 description = "My phone via Bluetooth"
-
-# Authentication tokens (optional)
-# If set, these will be used for WiFi/Bluetooth connections
-[auth]
-# Token for WiFi connections (leave empty for no auth)
-wifi_token = ""
-# Token for Bluetooth connections (leave empty for no auth)
-bluetooth_token = ""
-
-# Advanced settings
-[advanced]
-# Enable debug logging (true/false)
-debug = false
-# Connection timeout in seconds
-timeout = 30
-# Packet buffer size
-buffer_size = 100

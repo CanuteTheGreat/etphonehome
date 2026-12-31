@@ -714,6 +714,9 @@ tap stopButton
 wait_log "Stopping tethering" 15
 no_service_within 10
 wait_iface_gone 15
+# The saved port persists: every later phase uses 8888, so put the default back now.
+set_port 8888
+[ "$(text_of portInput)" = 8888 ] && pass "port: back on the default 8888 after the custom-port phase" || fail "port: reset to 8888 failed"
 
 # --- Root mode switch on a phone without root for the app -------------------------------
 # These images are not rooted for the app uid (`su` refuses it, or is absent), so switching Root

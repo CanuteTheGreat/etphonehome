@@ -31,6 +31,10 @@ object TetherStatus {
     private val _state = MutableStateFlow<TetherState>(TetherState.Stopped())
     val state: StateFlow<TetherState> = _state.asStateFlow()
 
+    /** The TCP port the running service listens on; null while stopped. Only TetherService writes it. */
+    @Volatile var activePort: Int? = null
+        internal set
+
     /** Totals over all sessions since the service started. */
     @Volatile var sessionsServed: Int = 0
         internal set

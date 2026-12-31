@@ -84,6 +84,10 @@ Yes, for USB tethering. ADB (Android Debug Bridge) is required to set up port fo
 
 `adb forward tcp:8888 tcp:8888` makes connections to port 8888 on your computer travel over the USB cable to port 8888 on the phone, where the app's USB-mode server listens (on the phone's loopback only). The desktop client sets this up for you; it is `adb forward`, not `adb reverse` (which points the other way and conflicts with the app's port).
 
+### Can the app listen on another port than 8888?
+
+Yes. Type the port (1024-65535) into the "Port" field on the app's main screen; it is saved and used by every way sharing starts (the Start button, the computer's auto-start request and the USB accessory prompt). It applies to USB (adb) and WiFi; Bluetooth and the USB accessory link have no TCP port. If sharing is already running, the app says a restart is needed: tap Stop, then Start. The computer must use the same number: `etphonehome usb --port N`, `etphonehome wifi --host IP --port N`, the profile's Port, or `port` in UCI. The app's WiFi and USB hints show the exact command.
+
 ### Does the app need VPN permission?
 
 No (since v0.6.0). Earlier versions set up a phone VPN that captured the phone's own traffic, which cut the phone off and never got the computer online. The app now relays the computer's connections through ordinary sockets, so the phone keeps its internet.

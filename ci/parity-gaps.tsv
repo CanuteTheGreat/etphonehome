@@ -1,7 +1,6 @@
 # Features that are missing on one side. Columns (tab separated): feature (id in parity.toml) | side present | side missing | priority H/M/L | route or command | reason
-# The number of rows may only go down: ci/parity-ratchet.txt holds the last landed count. Closed on 2026-12-29 (see result.md): GUI pairing token, GUI find phones on WiFi, GUI connect over USB, GUI TLS switch, GUI retry limit and adapter name, CLI config get/set, rename-profile, forget-token.
+# The number of rows may only go down: ci/parity-ratchet.txt holds the last landed count. Closed on 2026-12-31: the Android app port setting. Closed on 2026-12-29 (see result.md): GUI pairing token, GUI find phones on WiFi, GUI connect over USB, GUI TLS switch, GUI retry limit and adapter name, CLI config get/set, rename-profile, forget-token.
 usb-pick	cli, LuCI (uci serial)	desktop GUI	L	etphonehome usb-list, usb --adb-serial	only matters with several phones plugged in at once; the window connects to the one phone it finds
 tunnel-addressing	cli, LuCI (ipaddr, peeraddr, dns, defaultroute)	desktop GUI	L	--tun-address --tun-peer --dns --no-routes --up-script --down-script --status-file	power-user and router options; a window user keeps the defaults
 filter-rules	config.toml [[profiles]] filter (phone enforces them too)	desktop GUI, LuCI	M	profiles.filter.* in config.toml	README advertises the feature; only hand-edited TOML sets it and no command prints or checks the rules
-phone-port	cli, GUI, LuCI port fields	Android app (fixed 8888)	L	TetherService.DEFAULT_PORT = 8888	every port other than 8888 cannot work; the app has no port setting
 discover-wifi	cli, GUI, LuCI	tray	L	etphonehome discover-wifi	tray users add phones with the window or the command; the tray only connects saved ones

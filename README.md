@@ -204,7 +204,7 @@ ET Phone Home uses different approaches based on what's available:
 
 **USB (Recommended - Fastest):**
 - Uses ADB port forwarding: `adb forward tcp:8888 tcp:8888`
-- Android app listens on localhost:8888
+- Android app listens on localhost:8888 (the port is a setting in the app, 1024-65535; with another port, pass the same `--port N` on the computer and forward `tcp:N`)
 - Desktop connects to localhost:8888 (tunneled via ADB)
 - Most reliable and fastest
 - Charges device while tethering

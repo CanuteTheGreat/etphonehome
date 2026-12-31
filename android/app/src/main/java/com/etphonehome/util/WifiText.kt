@@ -11,7 +11,7 @@ object WifiText {
 
     /** Linux/FreeBSD command; the token comes from $ETPH_TOKEN so it stays out of `ps`. */
     fun desktopCommand(ip: String, port: Int): String =
-        "sudo -E etphonehome wifi --host $ip"
+        "sudo -E etphonehome wifi --host $ip${PortSetting.desktopFlag(port)}"
 
     /** What tapping copies: one pasteable line that sets the variable for sudo -E. */
     fun clipboardCommand(ip: String, port: Int, token: String): String =
@@ -30,7 +30,7 @@ object WifiText {
         appendLine("  export ETPH_TOKEN=<Auth Token>")
         appendLine("  ${desktopCommand(ip, port)}")
         appendLine("(tap here to copy this as one line with the token filled in)")
-        appendLine("Windows / macOS computer: open the ET Phone Home app, add this phone with the address and token above.")
+        appendLine("Windows / macOS computer: open the ET Phone Home app, add this phone with the address (port $port) and token above.")
         append(TokenText.REGENERATE_HINT)
     }
 

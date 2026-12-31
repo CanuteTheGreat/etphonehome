@@ -40,10 +40,7 @@ class AccessoryActivity : ComponentActivity() {
                     Log.i(tag, "USB accessory attached: starting USB sharing (auto-start)")
                     ContextCompat.startForegroundService(
                         this@AccessoryActivity,
-                        Intent(this@AccessoryActivity, TetherService::class.java)
-                            .putExtra(TetherService.EXTRA_CONNECTION_TYPE, TetherService.CONNECTION_USB)
-                            .putExtra(TetherService.EXTRA_PORT, TetherService.DEFAULT_PORT)
-                            .putExtra(TetherService.EXTRA_AUTO_START, true),
+                        TetherService.startIntent(this@AccessoryActivity, TetherService.CONNECTION_USB, autoStart = true),
                     )
                 } else {
                     Log.i(tag, "USB accessory attached; sharing is off ($refusal)")

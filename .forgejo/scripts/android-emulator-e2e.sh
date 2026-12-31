@@ -17,6 +17,8 @@
 #   app killed  force-stop mid-transfer: desktop drops the tunnel, no
 #               leftovers; relaunch + Start: desktop reconnects by itself
 #   Stop        the UI Stop button ends the session and the service
+#   Port        saved port setting: refuses 80/1023/70000/blank, survives a process kill, Start/auto-start/accessory all listen on it,
+#               a desktop client with --port reaches it, the old 8888 is closed, a restart note while running
 #   Root mode   switch on without root for the app: falls back to the userspace relay, the details' Path line says so, real internet works
 #   WiFi TLS    (images with WiFi) token from the UI, TLS 1.3 on ART
 #   Free/Pro    (APK built with -PbillingTestHooks=true; no Play Store on these images, so the
@@ -633,6 +635,86 @@ else
 fi
 client_stop
 
+# --- Custom listening port (one saved setting for every start path) --------------------------
+# set_port types into the app's port field and presses the keyboard's Done key.
+set_port() { # text ("" = clear the field)
+  launch
+  tap portInput || return 1
+  sleep 1
+  adb shell input keyevent KEYCODE_MOVE_END
+  for _ in $(seq 1 8); do adb shell input keyevent KEYCODE_DEL; done
+  [ -n "$1" ] && adb shell input text "$1"
+  adb shell input keyevent KEYCODE_ENTER
+  sleep 1
+}
+# listening(port): the phone itself says a TCP socket is in LISTEN state on that port (/proc/net/tcp{,6}).
+listening() {
+  local hex
+  hex=$(printf '%04X' "$1")
+  adb shell cat /proc/net/tcp /proc/net/tcp6 2>/dev/null | tr -d '\r' | grep -Eq "^ *[0-9]+: [0-9A-F]+:$hex [0-9A-F]+:[0-9A-F]+ 0A "
+}
+wait_listening() { for _ in $(seq 1 40); do listening "$1" && return 0; sleep 0.5; done; return 1; }
+PORT_FIELD_ERR="Use a port number from 1024 to 65535."
+set_port 8888
+[ "$(text_of portInput)" = 8888 ] && pass "port: the field shows the default 8888 on a fresh install" || fail "port: default is not 8888 ('$(text_of portInput)')"
+for BAD in 80 1023 70000 100000 ""; do
+  adb logcat -c
+  set_port "$BAD"
+  ERR=$(text_of textinput_error)
+  [ "$ERR" = "$PORT_FIELD_ERR" ] && pass "port: '$BAD' is refused with: $ERR" || fail "port: '$BAD' was not refused ('$ERR')"
+  tap startButton
+  sleep 3
+  no_service_within 5 && ! adb logcat -d | grep -q "USB server listening" \
+    && pass "port: Start with '$BAD' in the field starts nothing" || fail "port: Start with '$BAD' started the service"
+done
+set_port 9876
+ERR=$(text_of textinput_error 2>/dev/null)
+[ -z "$ERR" ] && pass "port: 9876 is accepted without an error" || fail "port: 9876 refused ('$ERR')"
+# process recreation: the saved value must come back from disk
+adb shell am force-stop $PKG
+launch
+[ "$(text_of portInput)" = 9876 ] && pass "port: 9876 is still saved after the app process was killed and recreated" || fail "port: saved port lost ('$(text_of portInput)')"
+adb logcat -c
+start_mode radioUsb
+if wait_log "USB server listening on loopback port 9876" 20; then
+  pass "port: the Start button listens on the saved port 9876"
+  wait_listening 9876 && pass "port: the phone has a LISTEN socket on 9876" || fail "port: no LISTEN socket on 9876"
+  listening 8888 && fail "port: the old port 8888 is still listening" || pass "port: the old port 8888 is not listening on the phone"
+  adb forward --remove tcp:8888 >/dev/null 2>&1
+  adb forward tcp:9876 tcp:9876 >/dev/null
+  bridge_port 9876
+  sleep 1
+  client portold usb --port 8888 --interface etph0 --reconnect=false
+  for _ in $(seq 1 40); do kill -0 "$CLIENT" 2>/dev/null || break; sleep 0.5; done
+  if kill -0 "$CLIENT" 2>/dev/null; then client_stop; fi
+  iface_up && fail "port: a desktop client on the old port 8888 got a tunnel" || pass "port: a desktop client on the old port 8888 gets no tunnel"
+  client portnew usb --port 9876 --interface etph0 --reconnect --max-retries 0
+  if wait_iface 30; then
+    pass "port: desktop client with --port 9876 reaches the custom listener (tunnel up)"
+    CODE=$(D "curl -sS -m 30 -o /dev/null -w '%{http_code}' https://example.com/")
+    [ "$CODE" = 200 ] && pass "port: public HTTPS 200 through the phone on port 9876" || fail "port: HTTPS on 9876 ($CODE)"
+    # a new saved port while running: the note says a restart is needed, the running port does not change
+    set_port 9999
+    NOTE=$(text_of portNote)
+    grep -q "9999" <<<"$NOTE" && grep -q "still listens on 9876" <<<"$NOTE" \
+      && pass "port: while running, the app says a restart is needed: '$NOTE'" || fail "port: no restart note ('$NOTE')"
+    wait_listening 9876 && ! listening 9999 && pass "port: the running listener stayed on 9876 until a restart" || fail "port: the listener moved without a restart"
+    set_port 9876
+  else
+    tail -20 "$LOG/portnew.log"
+    fail "port: no tunnel on the custom port 9876"
+  fi
+  client_stop
+else
+  adb logcat -d -s ETPhoneHome:* | tail -30
+  fail "port: the service did not listen on 9876"
+fi
+launch
+tap stopButton
+wait_log "Stopping tethering" 15
+no_service_within 10
+wait_iface_gone 15
+
 # --- Root mode switch on a phone without root for the app -------------------------------
 # These images are not rooted for the app uid (`su` refuses it, or is absent), so switching Root
 # mode on must fall back to the userspace relay, say so in the Connected details (the "Path:"
@@ -924,6 +1006,38 @@ UT=$(text_of usageText)
 grep -q "this month" <<<"$UT" && grep -q "Web (HTTPS/HTTP)" <<<"$UT" \
   && pass "pro: data usage per computer and by kind of traffic: $(tr '\n' ' ' <<<"$UT" | cut -c1-140)" \
   || fail "pro: data usage ('$UT')"
+launch
+tap stopButton
+wait_log "Stopping tethering" 15
+no_service_within 10
+
+# --- Custom port: the auto-start and accessory start paths use the saved port too -----------
+# (still Pro here). AccessoryActivity is started by name: the same code path as the system's
+# USB_ACCESSORY_ATTACHED broadcast, with no accessory attached.
+for PATHNAME in AutoStartActivity AccessoryActivity; do
+  set_port 9876
+  adb shell am force-stop $PKG
+  adb logcat -c
+  adb shell am start -n "$PKG/com.etphonehome.$PATHNAME" >/dev/null
+  if wait_log "USB server listening on loopback port 9876" 20; then
+    pass "port: $PATHNAME starts USB sharing on the saved port 9876"
+    wait_listening 9876 && ! listening 8888 && pass "port: $PATHNAME: LISTEN on 9876, nothing on 8888" || fail "port: $PATHNAME: wrong listening ports"
+  else
+    adb logcat -d -s ETPhoneHome:* | tail -20
+    fail "port: $PATHNAME did not start on 9876"
+  fi
+  launch
+  tap stopButton
+  wait_log "Stopping tethering" 15
+  no_service_within 10
+done
+# back to the default for the phases below (they use 8888)
+set_port 8888
+[ "$(text_of portInput)" = 8888 ] && pass "port: back on the default 8888" || fail "port: reset to 8888 failed"
+adb logcat -c
+adb shell am start -n "$PKG/com.etphonehome.AutoStartActivity" >/dev/null
+wait_log "USB server listening on loopback port 8888" 20 && wait_listening 8888 && ! listening 9876 \
+  && pass "port: AutoStartActivity on the default listens on 8888 only" || fail "port: default start path not on 8888"
 launch
 tap stopButton
 wait_log "Stopping tethering" 15

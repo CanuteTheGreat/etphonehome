@@ -550,7 +550,7 @@ cli = [
 gui = "Profiles > Port"
 tray = "n/a"
 luci = "uci:port"
-android = "-"
+android = "Port field (Settings.port, PortSetting)"
 default = "8888"
 uci = "port"
 

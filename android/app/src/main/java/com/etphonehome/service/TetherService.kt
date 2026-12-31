@@ -38,6 +38,7 @@ import com.etphonehome.session.TcpLink
 import com.etphonehome.session.TetherSession
 import com.etphonehome.util.BluetoothText
 import com.etphonehome.util.NsdAdvertiser
+import com.etphonehome.util.PortSetting
 import com.etphonehome.util.Settings
 import com.etphonehome.util.TokenManager
 import kotlinx.coroutines.CoroutineScope
@@ -91,7 +92,17 @@ class TetherService : Service() {
         const val EXTRA_AUTO_START = "auto_start"
         /** A computer/router just attached as a USB accessory (AccessoryActivity): look now. */
         const val ACTION_ACCESSORY = "com.etphonehome.action.ACCESSORY"
-        const val DEFAULT_PORT = 8888
+        const val DEFAULT_PORT = PortSetting.DEFAULT
+
+        /**
+         * THE start intent, used by the Start button, AutoStartActivity and AccessoryActivity:
+         * one place reads the saved port, so no start path can listen somewhere else.
+         */
+        fun startIntent(context: Context, connectionType: String, autoStart: Boolean = false): Intent =
+            Intent(context, TetherService::class.java)
+                .putExtra(EXTRA_CONNECTION_TYPE, connectionType)
+                .putExtra(EXTRA_PORT, Settings.port(context))
+                .apply { if (autoStart) putExtra(EXTRA_AUTO_START, true) }
 
         const val CONNECTION_USB = "usb"
         const val CONNECTION_WIFI = "wifi"
@@ -108,9 +119,9 @@ class TetherService : Service() {
         const val USB_PEER_ADB = "USB cable (adb)"
         const val USB_PEER_ACCESSORY = "USB cable"
 
-        const val USB_HINT =
+        fun usbHint(port: Int) =
             "Plug the phone into the computer or router. When the phone asks \"Open ETPH ...?\", tap OK.\n" +
-                "(Computers with only the adb tool: sudo etphonehome usb)"
+                "(Computers with only the adb tool: sudo etphonehome usb${PortSetting.desktopFlag(port)})"
 
         const val FREE_SESSION_ENDED =
             "The computer disconnected. Tap Start to share again (ETPH Pro keeps waiting for it to come back)."
@@ -146,7 +157,9 @@ class TetherService : Service() {
         running = true
         hadSession = false
         mode = intent.getStringExtra(EXTRA_CONNECTION_TYPE) ?: CONNECTION_USB
-        val port = intent.getIntExtra(EXTRA_PORT, DEFAULT_PORT)
+        // Every start path sends the saved port; a missing or invalid extra falls back to the saved setting.
+        val port = intent.getIntExtra(EXTRA_PORT, -1).takeIf { PortSetting.isValid(it) } ?: Settings.port(this)
+        TetherStatus.activePort = port
         Log.i(tag, "Starting tethering: mode=$mode port=$port")
         TetherStatus.sessionsServed = 0
         TetherStatus.set(TetherState.Waiting(modeLabel(mode), "Starting…"))
@@ -208,6 +221,7 @@ class TetherService : Service() {
         }
         Log.i(tag, "Stopping tethering")
         running = false
+        TetherStatus.activePort = null
         sessionLoops.forEach { it.stop() }
         sessionLoops.clear()
         accessories?.stop()
@@ -237,7 +251,7 @@ class TetherService : Service() {
     // ---------------------------------------------------------------
 
     private suspend fun serveUsb(port: Int) {
-        waiting(USB_HINT)
+        waiting(usbHint(port))
         serveUsbLoopback(port, quiet = false)
     }
 
@@ -280,9 +294,9 @@ class TetherService : Service() {
             if (ip == null) {
                 "WiFi is not connected."
             } else {
-                "Linux/FreeBSD computer: export ETPH_TOKEN=$token, then run\n  sudo -E etphonehome wifi --host $ip\nWindows/macOS: add this phone in the ET Phone Home app" +
+                "Linux/FreeBSD computer: export ETPH_TOKEN=$token, then run\n  sudo -E etphonehome wifi --host $ip${PortSetting.desktopFlag(port)}\nWindows/macOS: add this phone in the ET Phone Home app" +
                     (if (requireTls) "" else "\n(encryption not required: --no-tls also works)") +
-                    "\nRouter (OpenWrt/GL.iNet): LuCI > Network > Phone uplink, WiFi, phone $ip, token $token"
+                    "\nRouter (OpenWrt/GL.iNet): LuCI > Network > Phone uplink, WiFi, phone $ip, port $port, token $token"
             },
         )
         serveTcp(server, token, requireTls)

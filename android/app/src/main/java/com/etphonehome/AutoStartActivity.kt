@@ -56,10 +56,7 @@ class AutoStartActivity : ComponentActivity() {
             Log.i(tag, "Auto-start requested by the computer: starting USB sharing")
             ContextCompat.startForegroundService(
                 this,
-                Intent(this, TetherService::class.java)
-                    .putExtra(TetherService.EXTRA_CONNECTION_TYPE, TetherService.CONNECTION_USB)
-                    .putExtra(TetherService.EXTRA_PORT, TetherService.DEFAULT_PORT)
-                    .putExtra(TetherService.EXTRA_AUTO_START, true),
+                TetherService.startIntent(this, TetherService.CONNECTION_USB, autoStart = true),
             )
         } else {
             Log.i(tag, "Auto-start requested, sharing is already on")

@@ -30,6 +30,7 @@ import com.etphonehome.service.TetherState
 import com.etphonehome.service.TetherStatus
 import com.etphonehome.util.BluetoothText
 import com.etphonehome.util.LegacyApp
+import com.etphonehome.util.PortSetting
 import com.etphonehome.util.ProText
 import com.etphonehome.util.Settings
 import com.etphonehome.util.TokenManager
@@ -67,6 +68,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bluetoothInfoText: TextView
     private lateinit var requireEncryptionSwitch: SwitchCompat
     private lateinit var rootModeSwitch: SwitchCompat
+    private lateinit var portInput: com.google.android.material.textfield.TextInputEditText
+    private lateinit var portInputLayout: com.google.android.material.textfield.TextInputLayout
+    private lateinit var portNote: TextView
     private lateinit var legacyAppBanner: View
     private lateinit var proStatusText: TextView
     private lateinit var upgradeButton: Button
@@ -126,6 +130,9 @@ class MainActivity : AppCompatActivity() {
         bluetoothInfoText = findViewById(R.id.bluetoothInfoText)
         requireEncryptionSwitch = findViewById(R.id.requireEncryptionSwitch)
         rootModeSwitch = findViewById(R.id.rootModeSwitch)
+        portInput = findViewById(R.id.portInput)
+        portInputLayout = findViewById(R.id.portInputLayout)
+        portNote = findViewById(R.id.portNote)
         legacyAppBanner = findViewById(R.id.legacyAppBanner)
         findViewById<Button>(R.id.legacyAppButton).setOnClickListener {
             startActivity(LegacyApp.settingsIntent())
@@ -179,7 +186,11 @@ class MainActivity : AppCompatActivity() {
         rootModeSwitch.isChecked = Settings.rootMode(this)
         rootModeSwitch.setOnCheckedChangeListener { _, checked -> Settings.setRootMode(this, checked) }
 
-        startButton.setOnClickListener { requestPermissionsAndStart() }
+        portInput.setText(Settings.port(this).toString())
+        portInput.setOnEditorActionListener { _, _, _ -> applyPort(); false }
+        portInput.setOnFocusChangeListener { _, focused -> if (!focused) applyPort() }
+
+        startButton.setOnClickListener { if (applyPort()) requestPermissionsAndStart() }
         stopButton.setOnClickListener {
             startService(Intent(this, TetherService::class.java).setAction(TetherService.ACTION_STOP))
         }
@@ -297,7 +308,32 @@ class MainActivity : AppCompatActivity() {
             if (LegacyApp.shouldWarn(packageName) { LegacyApp.isInstalled(packageManager, it) }) View.VISIBLE else View.GONE
     }
 
+    /**
+     * Saves the typed port when valid; otherwise shows why and keeps the saved one (nothing invalid
+     * is ever stored or started). While sharing runs the new port only applies after a restart.
+     */
+    private fun applyPort(): Boolean {
+        val text = portInput.text?.toString()
+        val error = PortSetting.error(text)
+        portInputLayout.error = error
+        if (error == null) {
+            Settings.setPort(this, PortSetting.parse(text)!!)
+            showModeInfo()
+        }
+        renderPortNote()
+        return error == null
+    }
+
+    private fun renderPortNote() {
+        val saved = Settings.port(this)
+        val running = TetherStatus.activePort
+        val note = if (PortSetting.restartNeeded(saved, running)) PortSetting.restartText(saved, running!!) else null
+        portNote.text = note ?: ""
+        portNote.visibility = if (note != null) View.VISIBLE else View.GONE
+    }
+
     private fun render(state: TetherState) {
+        renderPortNote()
         statusText.text = StatusText.status(state)
         statsText.text = StatusText.details(state)
         val running = state !is TetherState.Stopped
@@ -340,10 +376,7 @@ class MainActivity : AppCompatActivity() {
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
     private fun startTethering() {
-        val intent = Intent(this, TetherService::class.java).apply {
-            putExtra(TetherService.EXTRA_CONNECTION_TYPE, selectedConnectionMode)
-            putExtra(TetherService.EXTRA_PORT, TetherService.DEFAULT_PORT)
-        }
+        val intent = TetherService.startIntent(this, selectedConnectionMode)
         ContextCompat.startForegroundService(this, intent)
     }
 
@@ -366,13 +399,13 @@ class MainActivity : AppCompatActivity() {
         val wifiIp = wifiIpAddress()
         val token = TokenManager.getWifiToken(this)
         wifiIpText.text = if (wifiIp != null) {
-            WifiText.info(wifiIp, TetherService.DEFAULT_PORT, token)
+            WifiText.info(wifiIp, Settings.port(this), token)
         } else {
             "WiFi not connected. Please connect to WiFi first."
         }
         wifiIpText.setOnClickListener {
             if (wifiIp == null) return@setOnClickListener
-            val cmd = WifiText.clipboardCommand(wifiIp, TetherService.DEFAULT_PORT, token)
+            val cmd = WifiText.clipboardCommand(wifiIp, Settings.port(this), token)
             (getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager)
                 .setPrimaryClip(android.content.ClipData.newPlainText("etphonehome", cmd))
             Toast.makeText(this, "Command copied", Toast.LENGTH_SHORT).show()

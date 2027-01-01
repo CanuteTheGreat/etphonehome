@@ -640,8 +640,22 @@ client_stop
 
 # --- Custom listening port (one saved setting for every start path) --------------------------
 # set_port types into the app's port field and presses the keyboard's Done key.
+# reveal_port: bring the port field on screen by moving keyboard focus (TAB scrolls the focused view into view). Swipes did not
+# reach it on API 26 (run 74328: the dump ended at the Stop button, the field below it was never listed).
+reveal_port() {
+  local _
+  for _ in $(seq 1 25); do
+    dump
+    ui portInput >/dev/null 2>&1 && return 0
+    adb shell input keyevent KEYCODE_TAB
+    sleep 0.5
+  done
+  return 1
+}
+port_text() { reveal_port; text_of "$1"; }
 set_port() { # text ("" = clear the field)
   launch
+  reveal_port
   dump; cp "$LOG/ui.xml" "$LOG/port-ui-$(date +%s).xml" 2>/dev/null  # what the screen looked like before the tap (diagnosis if the field is not found)
   if ! tap portInput; then
     echo "port field not found; ids on screen:"; grep -o 'resource-id="[^"]*etph:id/[^"]*"[^>]*bounds="[^"]*"' "$LOG/ui.xml" | sed 's/resource-id=.*id\///; s/"[^>]*bounds=/ /' | head -30
@@ -663,11 +677,11 @@ listening() {
 wait_listening() { for _ in $(seq 1 40); do listening "$1" && return 0; sleep 0.5; done; return 1; }
 PORT_FIELD_ERR="Use a port number from 1024 to 65535."
 set_port 8888
-[ "$(text_of portInput)" = 8888 ] && pass "port: the field shows the default 8888 on a fresh install" || fail "port: default is not 8888 ('$(text_of portInput)')"
+[ "$(port_text portInput)" = 8888 ] && pass "port: the field shows the default 8888 on a fresh install" || fail "port: default is not 8888 ('$(port_text portInput)')"
 for BAD in 80 1023 70000 100000 ""; do
   adb logcat -c
   set_port "$BAD"
-  ERR=$(text_of textinput_error)
+  ERR=$(port_text textinput_error)
   [ "$ERR" = "$PORT_FIELD_ERR" ] && pass "port: '$BAD' is refused with: $ERR" || fail "port: '$BAD' was not refused ('$ERR')"
   tap startButton
   sleep 3
@@ -675,12 +689,12 @@ for BAD in 80 1023 70000 100000 ""; do
     && pass "port: Start with '$BAD' in the field starts nothing" || fail "port: Start with '$BAD' started the service"
 done
 set_port 9876
-ERR=$(text_of textinput_error 2>/dev/null)
+ERR=$(port_text textinput_error 2>/dev/null)
 [ -z "$ERR" ] && pass "port: 9876 is accepted without an error" || fail "port: 9876 refused ('$ERR')"
 # process recreation: the saved value must come back from disk
 adb shell am force-stop $PKG
 launch
-[ "$(text_of portInput)" = 9876 ] && pass "port: 9876 is still saved after the app process was killed and recreated" || fail "port: saved port lost ('$(text_of portInput)')"
+[ "$(port_text portInput)" = 9876 ] && pass "port: 9876 is still saved after the app process was killed and recreated" || fail "port: saved port lost ('$(port_text portInput)')"
 adb logcat -c
 start_mode radioUsb
 if wait_log "USB server listening on loopback port 9876" 20; then
@@ -702,7 +716,7 @@ if wait_log "USB server listening on loopback port 9876" 20; then
     [ "$CODE" = 200 ] && pass "port: public HTTPS 200 through the phone on port 9876" || fail "port: HTTPS on 9876 ($CODE)"
     # a new saved port while running: the note says a restart is needed, the running port does not change
     set_port 9999
-    NOTE=$(text_of portNote)
+    NOTE=$(port_text portNote)
     grep -q "9999" <<<"$NOTE" && grep -q "still listens on 9876" <<<"$NOTE" \
       && pass "port: while running, the app says a restart is needed: '$NOTE'" || fail "port: no restart note ('$NOTE')"
     wait_listening 9876 && ! listening 9999 && pass "port: the running listener stayed on 9876 until a restart" || fail "port: the listener moved without a restart"
@@ -723,7 +737,7 @@ no_service_within 10
 wait_iface_gone 15
 # The saved port persists: every later phase uses 8888, so put the default back now.
 set_port 8888
-[ "$(text_of portInput)" = 8888 ] && pass "port: back on the default 8888 after the custom-port phase" || fail "port: reset to 8888 failed"
+[ "$(port_text portInput)" = 8888 ] && pass "port: back on the default 8888 after the custom-port phase" || fail "port: reset to 8888 failed"
 
 # --- Root mode switch on a phone without root for the app -------------------------------
 # These images are not rooted for the app uid (`su` refuses it, or is absent), so switching Root
@@ -1043,7 +1057,7 @@ for PATHNAME in AutoStartActivity AccessoryActivity; do
 done
 # back to the default for the phases below (they use 8888)
 set_port 8888
-[ "$(text_of portInput)" = 8888 ] && pass "port: back on the default 8888" || fail "port: reset to 8888 failed"
+[ "$(port_text portInput)" = 8888 ] && pass "port: back on the default 8888" || fail "port: reset to 8888 failed"
 adb logcat -c
 adb shell am start -n "$PKG/com.etphonehome.AutoStartActivity" >/dev/null
 wait_log "USB server listening on loopback port 8888" 20 && wait_listening 8888 && ! listening 9876 \

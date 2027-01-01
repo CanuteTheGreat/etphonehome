@@ -10,7 +10,15 @@ set -e
 
 SDK_ROOT="$HOME/android-sdk"
 mkdir -p "$SDK_ROOT/cmdline-tools"
-curl -sSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+# sha256 as Google lists it for this file; a cut-off download is refused and retried (3 tries).
+CMD_SHA256=2d2d50857e4eb553af5a6dc3ad507a17adf43d115264b1afc116f95c92e5e258
+for attempt in 1 2 3; do
+  curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip \
+    && echo "$CMD_SHA256  /tmp/cmdline-tools.zip" | sha256sum -c - >/dev/null && break
+  echo "cmdline-tools download failed or its sha256 did not match (attempt $attempt/3)" >&2
+  [ "$attempt" = 3 ] && exit 1
+  sleep 10
+done
 unzip -q /tmp/cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
 mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
 yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true

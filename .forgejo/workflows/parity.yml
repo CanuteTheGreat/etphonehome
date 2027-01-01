@@ -71,6 +71,8 @@ jobs:
         run: python3 -I openwrt/test/uci-map-test.py
       - name: Package installs in the OpenWrt VM test retry only on a download fault (openwrt/test/pkg-retry-test.py)
         run: python3 -I openwrt/test/pkg-retry-test.py
+      - name: Saved OpenWrt package feed is checked file by file, a cut-off or altered copy is refused (openwrt/test/feed-saved-test.py)
+        run: python3 -I openwrt/test/feed-saved-test.py
       - uses: actions/upload-artifact@v3
         if: always()
         with:

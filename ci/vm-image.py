@@ -3,6 +3,12 @@
 
   vm-image.py fetch   <key> <dest>   test side: download from the store, verify sha256, no vendor access.
                                      For openwrt-latest-N the resolved version is printed as the last line.
+  vm-image.py feed-fetch   <openwrt-version> <cache-dir>
+                                     test side: the saved package feed of that OpenWrt release (kmod-tun, mwan3, their
+                                     dependencies and the signed indexes, captured once from a real VM, every file with its
+                                     sha256) is checked and unpacked into the VM test's feed cache. Exit 3 = none saved yet.
+  vm-image.py feed-status  <openwrt-key>   prints "<version> saved|missing" for the release a key (openwrt-latest-N) points at now.
+  vm-image.py feed-publish <openwrt-version> <feed.tar>   capture side (vm-images.yml, TOKEN needed): put it in the store.
   vm-image.py refresh [<key>...]     refresh side (vm-images.yml): copy from the vendor into the store when the
                                      store lacks the pinned file. Needs TOKEN (package write). A key already in
                                      the store costs one small request and never touches the vendor.
@@ -15,7 +21,9 @@ import hashlib
 import json
 import os
 import subprocess
+import shutil
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
@@ -175,9 +183,86 @@ def refresh(keys):
                 log(f"{key}: -> {ver}")
 
 
+def feed_key(ver):
+    return f"openwrt-feed-{ver}"
+
+
+def feed_fetch(ver, dest):
+    """Unpack the saved feed of OpenWrt <ver> into dest, after the tar and EVERY file in it match their sha256. Exit 3 = not saved."""
+    skey = feed_key(ver)
+    want = get_small(store_url(skey, "feed.tar.sha256"))
+    if not want:
+        log(f"no saved package feed for OpenWrt {ver} in our store ({skey})")
+        raise SystemExit(3)
+    want = want.split()[0]
+    with tempfile.TemporaryDirectory() as td:
+        tar = os.path.join(td, "feed.tar")
+        curl(["-o", tar, store_url(skey, "feed.tar")])
+        got = sha256_file(tar)
+        if got != want:
+            raise SystemExit(f"{skey}: feed.tar sha256 {got} != {want} (cut-off or corrupt copy in the store)")
+        out = os.path.join(td, "x")
+        os.makedirs(out)
+        with tarfile.open(tar) as t:
+            for m in t.getmembers():
+                parts = m.name.split("/")
+                if not m.isfile() or m.name.startswith("/") or ".." in parts:
+                    raise SystemExit(f"{skey}: unsafe member {m.name!r} in feed.tar")
+            t.extractall(out)
+        sums = {}
+        for line in open(os.path.join(out, "SHA256SUMS")).read().splitlines():
+            h, _, name = line.partition("  ")
+            sums[name] = h
+        files = [os.path.relpath(os.path.join(r, f), out) for r, _, fs in os.walk(out) for f in fs if f != "SHA256SUMS"]
+        if set(files) != set(sums):
+            raise SystemExit(f"{skey}: SHA256SUMS and the files in feed.tar differ")
+        for name in files:
+            g = sha256_file(os.path.join(out, name))
+            if g != sums[name]:
+                raise SystemExit(f"{skey}: {name} sha256 {g} != {sums[name]}")
+        os.makedirs(dest, exist_ok=True)
+        for name in files:
+            d = os.path.join(dest, name)
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            shutil.copyfile(os.path.join(out, name), d)
+    log(f"{skey}: {len(files)} files verified and unpacked into {dest} (tar {want[:12]})")
+
+
+def feed_status(key):
+    ver = resolve(key)[2]
+    print(ver, "saved" if get_small(store_url(feed_key(ver), "feed.tar.sha256")) else "missing")
+
+
+def feed_publish(ver, path):
+    token = os.environ.get("TOKEN")
+    if not token:
+        raise SystemExit("TOKEN (package write) not set")
+    skey, sha = feed_key(ver), sha256_file(path)
+    have = get_small(store_url(skey, "feed.tar.sha256"))
+    if have and have.split()[0] == sha:
+        log(f"{skey}: store already has this feed ({sha[:12]})")
+        return
+    with tempfile.TemporaryDirectory() as td:
+        upload(skey, "feed.tar", path, token)
+        chk = os.path.join(td, "check")
+        curl(["-o", chk, store_url(skey, "feed.tar")])
+        if sha256_file(chk) != sha:
+            raise SystemExit(f"{skey}: store copy does not verify after upload")
+        sp = os.path.join(td, "feed.tar.sha256")
+        open(sp, "w").write(f"{sha}  feed.tar\n")
+        upload(skey, "feed.tar.sha256", sp, token)   # the sum goes last: a feed is only "saved" once its tar verified
+    log(f"{skey}: saved ({sha[:12]})")
+
+
 def main(argv):
     if len(argv) >= 4 and argv[1] == "fetch":
         fetch(argv[2], argv[3])
+    elif len(argv) == 4 and argv[1] == "feed-fetch":
+        feed_fetch(argv[2], argv[3])
+    elif len(argv) == 3 and argv[1] == "feed-status":
+        feed_status(argv[2])
+    elif len(argv) == 4 and argv[1] == "feed-publish":
+        feed_publish(argv[2], argv[3])
     elif len(argv) >= 2 and argv[1] == "refresh":
         refresh(argv[2:])
     else:

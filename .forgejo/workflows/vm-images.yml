@@ -8,6 +8,11 @@
 # Event-driven: pushing a changed pin or this tooling refreshes the store. The weekly schedule exists
 # only for openwrt-latest-N, which follows new OpenWrt releases that have no event to react to.
 # pfSense CE is not here on purpose: see ci/vm-images.json.
+#
+# The second job saves the OpenWrt PACKAGE FEED the VM test installs from (kmod-tun, mwan3, libipset13 ... with the signed indexes), once per
+# OpenWrt release: a real VM installs them through a recording proxy, every file fetched is stored with its sha256 as
+# ci-vm-images/openwrt-feed-<version>/feed.tar. openwrt.yml then seeds its feed cache from it (every file checked), so a dropped connection
+# at downloads.openwrt.org cannot fail the test (2026-12-31, run 73389: "libipset13 ... Connection aborted"). A release that is already saved costs nothing.
 name: VM images (refresh the CI image store)
 
 on:
@@ -39,3 +44,42 @@ jobs:
         env:
           TOKEN: ${{ secrets.PACKAGES_TOKEN }}   # repo secret: the package-publish token (the job token cannot write packages: 401)
         run: python3 ci/vm-image.py refresh
+
+  openwrt-feed:
+    name: Save the OpenWrt package feed of the newest 24.x and 25.x (real VM, checksum-listed)
+    needs: refresh
+    runs-on: kvm-x86_64
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ubuntu mirror failover (build-cache hub)
+        run: |
+          # HTTPS + pinned hub key (owner variables); unverified or failed fetch = script not run
+          f=$(mktemp); if [ -n '${{ vars.RW_CACHE_PIN }}' ] && [ -n '${{ vars.RW_CACHE_HUB_HTTPS }}' ] && curl -fsS -m 10 -k --pinnedpubkey '${{ vars.RW_CACHE_PIN }}' -o "$f" 'https://${{ vars.RW_CACHE_HUB_HTTPS }}/ci/apt-mirror.sh'; then sh "$f" || true; else echo "rw-apt-mirror: hub script not fetched (unverified), skipped"; fi; rm -f "$f"
+      - name: Keep Node.js on PATH for JS-action steps
+        run: |
+          command -v node || (sudo apt-get update -qq && sudo apt-get install -y -qq nodejs)
+          dirname "$(command -v node)" >> "$GITHUB_PATH"
+      - name: Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-x86 qemu-utils iproute2 curl python3 udhcpc bridge-utils dnsutils
+          ls -l /dev/kvm
+      - name: Capture and save the feed of each series (skipped when that release is already saved)
+        env:
+          TOKEN: ${{ secrets.PACKAGES_TOKEN }}   # the package-publish token, as in the refresh job
+        run: |
+          set -eu
+          for series in 24 25; do
+            st=$(python3 ci/vm-image.py feed-status "openwrt-latest-$series")
+            echo "openwrt-latest-$series: $st"
+            case "$st" in *" saved") continue ;; esac
+            sudo env "PATH=$PATH" python3 openwrt/test/vm-test.py --release "latest-$series" --work "/tmp/owrt-feed-$series" --capture-feed "/tmp/feed-$series.tar"
+            ver=$(cat "/tmp/feed-$series.tar.ver")
+            python3 ci/vm-image.py feed-publish "$ver" "/tmp/feed-$series.tar"
+          done
+      - name: Remove the VM work dirs
+        if: always()
+        run: |
+          sudo pkill -f "^qemu-system-x86_64 " || true   # this job container only
+          sudo rm -rf /tmp/owrt-feed-24 /tmp/owrt-feed-25 /tmp/feed-24.tar* /tmp/feed-25.tar*

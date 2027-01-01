@@ -23,12 +23,21 @@ case "$(uname -m)" in
 esac
 TARGET=$ARCH-unknown-linux-gnu
 ZIG_VERSION=${ZIG_VERSION:-0.13.0}
+# sha256 of the official tarballs (ziglang.org/download/index.json); a download that is cut short or altered is refused, then retried.
+case "$ZIG_VERSION-$ARCH" in
+  0.13.0-x86_64) ZIG_SHA256=d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea ;;
+  0.13.0-aarch64) ZIG_SHA256=041ac42323837eb5624068acd8b00cd5777dac4cf91179e8dad7a7e90dd0c556 ;;
+  *) echo "no sha256 pinned for zig $ZIG_VERSION on $ARCH: add it here (ziglang.org/download/index.json)" >&2; exit 1 ;;
+esac
 TOOLS=${ZIG_HOME:-$HOME/.cache/etph-zig}
 if ! command -v zig >/dev/null; then
   if [ ! -x "$TOOLS/zig-linux-$ARCH-$ZIG_VERSION/zig" ]; then
     mkdir -p "$TOOLS"
     for attempt in 1 2 3; do
-      curl -fsSL "https://ziglang.org/download/$ZIG_VERSION/zig-linux-$ARCH-$ZIG_VERSION.tar.xz" | tar -C "$TOOLS" -xJ && break
+      curl -fsSL -o "$TOOLS/zig.tar.xz" "https://ziglang.org/download/$ZIG_VERSION/zig-linux-$ARCH-$ZIG_VERSION.tar.xz" \
+        && echo "$ZIG_SHA256  $TOOLS/zig.tar.xz" | sha256sum -c - >/dev/null \
+        && tar -C "$TOOLS" -xJf "$TOOLS/zig.tar.xz" && rm -f "$TOOLS/zig.tar.xz" && break
+      rm -f "$TOOLS/zig.tar.xz"; echo "zig download failed or its sha256 did not match (attempt $attempt/3)" >&2
       [ "$attempt" -eq 3 ] && exit 1
       sleep 10
     done

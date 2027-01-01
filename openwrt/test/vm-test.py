@@ -26,6 +26,7 @@ and /dev/kvm; Python stdlib + qemu-system-x86_64, ip, udhcpc or dhclient, curl.
 """
 import argparse
 import gzip
+import hashlib
 import http.server
 import json
 import os
@@ -191,7 +192,7 @@ class FeedCache(http.server.BaseHTTPRequestHandler):
     with the reason, and the check says so instead of a cut-off opkg tail."""
     upstream = "https://downloads.openwrt.org"
     cache = "/tmp/owrt-feed-cache"
-    stats = {"hit": 0, "fetched": 0, "retries": 0, "failed": []}
+    stats = {"hit": 0, "fetched": 0, "retries": 0, "failed": [], "seeded": 0}
 
     def log_message(self, *a):
         pass
@@ -232,6 +233,35 @@ class FeedCache(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         with open(path, "rb") as f:
             shutil.copyfileobj(f, self.wfile)
+
+
+def seed_feed(rel, cache_dir):
+    """Put the SAVED feed of this OpenWrt release (our package store, every file sha256-verified by vm-image.py) into the feed cache, so
+    the VM's kmod-tun / mwan3 / libipset13 ... come from us and downloads.openwrt.org is only asked for what the saved feed lacks."""
+    fetcher = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ci", "vm-image.py")
+    r = subprocess.run(["python3", fetcher, "feed-fetch", rel, cache_dir], text=True)
+    if r.returncode == 0:
+        n = sum(len(fs) for _, _, fs in os.walk(cache_dir))
+        log(f"feed cache seeded from our saved feed of OpenWrt {rel}: {n} files, all sha256-verified")
+        FeedCache.stats["seeded"] = n
+    elif r.returncode == 3:
+        log(f"NOTE: no saved feed for OpenWrt {rel} yet (vm-images.yml writes it); this run fetches from downloads.openwrt.org with retries")
+    else:
+        log(f"WARNING: saved feed for OpenWrt {rel} unusable (rc={r.returncode}, see above); falling back to downloads.openwrt.org")
+        shutil.rmtree(cache_dir, ignore_errors=True)
+
+
+def write_feed_tar(cache_dir, out):
+    """Every file the install fetched, plus SHA256SUMS, as one tar (vm-image.py feed-fetch checks all of it)."""
+    import tarfile
+    files = sorted(os.path.relpath(os.path.join(r, f), cache_dir) for r, _, fs in os.walk(cache_dir) for f in fs if not f.endswith(".part"))
+    sums = "".join(f"{hashlib.sha256(open(os.path.join(cache_dir, f), 'rb').read()).hexdigest()}  {f}\n" for f in files)
+    with open(os.path.join(cache_dir, "SHA256SUMS"), "w") as f:
+        f.write(sums)
+    with tarfile.open(out, "w") as t:
+        for name in files + ["SHA256SUMS"]:
+            t.add(os.path.join(cache_dir, name), arcname=name, recursive=False)
+    log(f"feed captured: {len(files)} files -> {out}")
 
 
 def point_feeds(con, feed):
@@ -278,11 +308,16 @@ def start_standin(standin, extra=""):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--release", required=True)
-    ap.add_argument("--pkgs", required=True)
-    ap.add_argument("--standin", required=True)
+    ap.add_argument("--pkgs")
+    ap.add_argument("--standin")
     ap.add_argument("--work", required=True)
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--capture-feed", metavar="OUT.tar",
+                    help="capture mode (vm-images.yml): boot the image, install kmod-tun + mwan3 from the real OpenWrt feeds through the "
+                         "recording proxy, write every file that was fetched (+ SHA256SUMS) to OUT.tar and stop. No packages of ours.")
     a = ap.parse_args()
+    if not a.capture_feed and not (a.pkgs and a.standin):
+        ap.error("--pkgs and --standin are required (except with --capture-feed)")
     # Belt and braces: whatever runs in the laptop netns, the runner's own
     # resolver is put back at the end.
     try:
@@ -327,9 +362,14 @@ def main():
 
     www = os.path.join(a.work, "www")
     shutil.rmtree(www, ignore_errors=True)
-    shutil.copytree(a.pkgs, www)
-    httpd = serve_dir(www, "192.168.1.2", 8000)
-    standin = start_standin(a.standin)
+    if a.capture_feed:
+        os.makedirs(www)
+        httpd = serve_dir(www, "192.168.1.2", 8000)
+        standin = None
+    else:
+        shutil.copytree(a.pkgs, www)
+        httpd = serve_dir(www, "192.168.1.2", 8000)
+        standin = start_standin(a.standin)
 
     sock = os.path.join(a.work, "serial.sock")
     if os.path.exists(sock):
@@ -360,7 +400,12 @@ def main():
 
         # kmod-tun (and adb for the USB leg) from the official feeds, while the WAN still routes.
         # The feeds come through the runner's caching proxy (see FeedCache): the VM's own feed lists are pointed at it, nothing else changes.
-        _, feed_port = serve_feed(os.environ.get("ETPH_FEED_CACHE", os.path.join(a.work, "feed-cache")))
+        feed_dir = os.environ.get("ETPH_FEED_CACHE", os.path.join(a.work, "feed-cache"))
+        if a.capture_feed:
+            shutil.rmtree(feed_dir, ignore_errors=True)   # record exactly what this install needs, nothing left over
+        else:
+            seed_feed(rel, feed_dir)
+        _, feed_port = serve_feed(feed_dir)
         feed = f"http://10.0.2.2:{feed_port}"
         rc, out = point_feeds(con, feed)
         check(feed in out and "https://downloads.openwrt.org" not in out, "package feeds of the VM point at the runner's feed cache", out)
@@ -379,11 +424,18 @@ def main():
                 rc, out = pkg_run(con, "opkg install kmod-tun mwan3", 600)
             if rc == 0:
                 rc, o2 = con.sh("opkg list-installed | grep -E '^(kmod-tun|mwan3) ' | wc -l | grep -qx 2", 60)
-        log(f"feed cache: {FeedCache.stats['fetched']} fetched, {FeedCache.stats['hit']} from cache, {FeedCache.stats['retries']} retries")
+        log(f"feed cache: {FeedCache.stats['seeded']} files from our saved feed, {FeedCache.stats['fetched']} fetched from openwrt.org, "
+            f"{FeedCache.stats['hit']} served from cache, {FeedCache.stats['retries']} retries")
         why = [l for l in out.splitlines() if any(k in l for k in ("rror", "Failed", "failed", "Collected", "wget", "Cannot", "not found"))]
         check(rc == 0, "kmod-tun and mwan3 installed from the OpenWrt feeds (no adb package: built-in ADB host)",
               "; ".join(FeedCache.stats["failed"][:3]) + " | " + " / ".join(why[-6:]) + " | tail: "
               + "\n".join(l for l in out.splitlines() if not l.lstrip().startswith("* add alternative"))[-600:])
+        if a.capture_feed:
+            check(rc == 0 and not FeedCache.stats["failed"], "feed capture: kmod-tun and mwan3 installed from the real feeds")
+            if not FAILS:
+                write_feed_tar(feed_dir, a.capture_feed)
+                open(a.capture_feed + ".ver", "w").write(rel)   # which release this feed belongs to (vm-images.yml publishes it under that name)
+            raise SystemExit(1 if FAILS else 0)
         # mwan3 starts with a config for wan/wan6 only; it gets switched on for the phone later.
         con.sh("/etc/init.d/mwan3 stop; /etc/init.d/mwan3 disable", 120)
 
@@ -578,7 +630,8 @@ def main():
     finally:
         if qemu.poll() is None:
             qemu.kill()
-        standin.terminate()
+        if standin is not None:
+            standin.terminate()
         httpd.shutdown()
         if not a.keep:
             for c in ["ip netns del etphlan", "ip link del etphbr", "ip link del etphtap"]:

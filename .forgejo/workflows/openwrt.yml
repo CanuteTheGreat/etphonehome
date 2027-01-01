@@ -13,6 +13,7 @@ on:
     branches: [main]
     paths:
       - 'openwrt/**'
+      - 'ci/vm-image.py'
       - 'desktop/**'
       - 'android/core/**'
       - '.forgejo/scripts/openwrt-packages.sh'

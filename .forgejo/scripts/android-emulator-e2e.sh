@@ -776,7 +776,15 @@ prepare_system() {
     adb wait-for-device || return 1
     adb remount >>"$LOG/remount.log" 2>&1 || return 1
     adb shell wm dismiss-keyguard
-    phone_has_network 60 || return 1
+    # The emulated network after an `adb reboot` sometimes comes back late or not at all (run 2280, API 34: remount
+    # succeeded, then 60 s without DNS failed the whole phase and every later phase had no network). Give it longer,
+    # then bounce Wi-Fi + mobile data once; the remount already worked, so /system is writable either way.
+    if ! phone_has_network 90; then
+      echo "emulator API $API: no network after the remount reboot, toggling Wi-Fi and data"
+      adb shell 'svc wifi disable; svc data disable; sleep 3; svc wifi enable; svc data enable' >/dev/null 2>&1
+      adb shell 'ip addr; ip route; getprop net.dns1; ping -c1 -W3 1.1.1.1' >"$LOG/network-diag-reboot.log" 2>&1
+      phone_has_network 120 || echo "WARNING: [API $API] no network after the remount reboot (see network-diag-reboot.log); continuing, the network-dependent checks will say so"
+    fi
   fi
   adb shell 'mkdir -p /system/xbin && touch /system/xbin/.rw'
 }

@@ -195,6 +195,9 @@ for attempt in $(seq 1 $EMU_ATTEMPTS); do
 done
 
 # --- UI helpers -----------------------------------------------------------------
+# Swipes scaled to the emulator's real screen: the fixed 1080x2400 coordinates were off screen on API 26's small display.
+swipe_down() { local sz w h; sz=$(adb shell wm size 2>/dev/null | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); w=${sz%x*}; h=${sz#*x}; : "${w:=1080}" "${h:=2400}"; adb shell input swipe $((w / 2)) $((h * 5 / 8)) $((w / 2)) $((h * 3 / 8)) 200; }
+swipe_up() { local sz w h; sz=$(adb shell wm size 2>/dev/null | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); w=${sz%x*}; h=${sz#*x}; : "${w:=1080}" "${h:=2400}"; adb shell input swipe $((w / 2)) $((h * 3 / 8)) $((w / 2)) $((h * 3 / 4)) 200; }
 dump() {
   local i err
   for i in 1 2 3 4 5; do
@@ -235,12 +238,12 @@ tap() { # id
     dump
     r=$(ui "$1") && { adb shell input tap ${r%%|*}; return 0; }
     # scrolled off screen? scroll down a bit and retry
-    adb shell input swipe 540 1500 540 900 200
+    swipe_down
     sleep 1
   done
   # ...or above the current scroll position (the Pro cards made the screen longer than one page).
   for _ in 1 2 3 4 5 6; do
-    adb shell input swipe 540 900 540 1700 200
+    swipe_up
     sleep 1
     dump
     r=$(ui "$1") && { adb shell input tap ${r%%|*}; return 0; }
@@ -252,12 +255,12 @@ text_of() { # id -> text; scrolls down when the view is off screen (WiFi mode's 
   for _ in 1 2 3; do
     dump
     r=$(ui "$1") && { printf '%s\n' "${r#*|}"; return 0; }
-    adb shell input swipe 540 1500 540 900 200
+    swipe_down
     sleep 1
   done
   # Not below the current scroll position: it may be above (a longer Pro screen leaves the view scrolled past it).
   for _ in 1 2 3 4 5 6; do
-    adb shell input swipe 540 900 540 1700 200
+    swipe_up
     sleep 1
     dump
     r=$(ui "$1") && { printf '%s\n' "${r#*|}"; return 0; }
@@ -283,7 +286,7 @@ for n in root.iter("node"):
 sys.exit(1)
 PY
 ) && { echo "$st"; return 0; }
-    if [ "$i" -lt 2 ]; then adb shell input swipe 540 1500 540 900 200; else adb shell input swipe 540 900 540 1700 200; fi
+    if [ "$i" -lt 2 ]; then swipe_down; else swipe_up; fi
     sleep 1
   done
   return 1

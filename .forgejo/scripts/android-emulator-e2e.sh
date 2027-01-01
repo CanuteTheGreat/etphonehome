@@ -165,7 +165,7 @@ settle() {
   done
 }
 
-EMU_ATTEMPTS=3
+EMU_ATTEMPTS=5
 for attempt in $(seq 1 $EMU_ATTEMPTS); do
   BOOT_ATTEMPT=$attempt
   if ! boot_emulator; then
@@ -183,6 +183,9 @@ for attempt in $(seq 1 $EMU_ATTEMPTS); do
   adb shell ip route 2>&1 | head -5
   adb shell getprop net.dns1
   {
+    echo "== guest interfaces and why (a boot with no eth0/wlan0 at all is the guest NIC, not DNS)"
+    adb shell 'ls /sys/class/net; dmesg 2>/dev/null | grep -iE "eth0|virt_wifi|hwsim|virtio_net|e1000" | tail -15; logcat -d -b all 2>/dev/null | grep -iE "wificond|netd.*eth0|ConnectivityService.*(eth|wlan)|virt_wifi" | tail -15'
+    echo "== emulator process netsim/slirp lines"; grep -iE "netsim|slirp|network|eth0|dns" "$LOG/emulator.log" | tail -15
     echo "== attempt $attempt: by IP (egress) vs by name (DNS)"
     adb shell 'ping -c1 -W3 1.1.1.1; ping -c1 -W3 example.com; getprop | grep -i -E "dns|net\.|wifi"; dumpsys connectivity | grep -i -E "dns|validated|NetworkAgentInfo" | head -20'
     echo "== host resolv.conf"; cat /etc/resolv.conf; getent hosts example.com
@@ -196,8 +199,8 @@ done
 
 # --- UI helpers -----------------------------------------------------------------
 # Swipes scaled to the emulator's real screen: the fixed 1080x2400 coordinates were off screen on API 26's small display.
-swipe_down() { local sz w h; sz=$(adb shell wm size 2>/dev/null | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); w=${sz%x*}; h=${sz#*x}; : "${w:=1080}" "${h:=2400}"; adb shell input swipe $((w / 2)) $((h * 5 / 8)) $((w / 2)) $((h * 3 / 8)) 200; }
-swipe_up() { local sz w h; sz=$(adb shell wm size 2>/dev/null | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); w=${sz%x*}; h=${sz#*x}; : "${w:=1080}" "${h:=2400}"; adb shell input swipe $((w / 2)) $((h * 3 / 8)) $((w / 2)) $((h * 3 / 4)) 200; }
+swipe_down() { local sz w h; sz=$(adb shell wm size 2>/dev/null | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); w=${sz%x*}; h=${sz#*x}; : "${w:=1080}" "${h:=2400}"; adb shell input swipe $((w / 2)) $((h / 2)) $((w / 2)) $((h / 5)) 200; }
+swipe_up() { local sz w h; sz=$(adb shell wm size 2>/dev/null | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1); w=${sz%x*}; h=${sz#*x}; : "${w:=1080}" "${h:=2400}"; adb shell input swipe $((w / 2)) $((h / 5)) $((w / 2)) $((h / 2)) 200; }
 dump() {
   local i err
   for i in 1 2 3 4 5; do
@@ -658,6 +661,9 @@ set_port() { # text ("" = clear the field)
   reveal_port
   dump; cp "$LOG/ui.xml" "$LOG/port-ui-$(date +%s).xml" 2>/dev/null  # what the screen looked like before the tap (diagnosis if the field is not found)
   if ! tap portInput; then
+    adb exec-out screencap -p >"$LOG/port-missing-$(date +%s).png" 2>/dev/null
+    adb shell dumpsys input_method 2>/dev/null | grep -E "mInputShown|mImeWindowVis" | head -3
+    adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|InputMethod.*Frame|ime.*Frame" | head -4
     echo "port field not found; ids on screen:"; grep -o 'resource-id="[^"]*etph:id/[^"]*"[^>]*bounds="[^"]*"' "$LOG/ui.xml" | sed 's/resource-id=.*id\///; s/"[^>]*bounds=/ /' | head -30
     return 1
   fi

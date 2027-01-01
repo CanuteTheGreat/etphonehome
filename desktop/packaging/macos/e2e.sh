@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ETPH on a real Mac (GitHub-hosted macOS runner, Apple silicon or Intel, macOS 15+):
+# ETPH on a real Mac (GitHub-hosted macOS runner, Apple silicon or Intel, macOS 14+):
 # install the .pkg, then connect to the phone's networking core (standin)
 # on this machine and use the internet through it.
 #
@@ -39,11 +39,11 @@ diag() {
 trap cleanup EXIT
 echo "macOS $(sw_vers -productVersion) $(uname -m)"
 
-# ---- the pkg's own requirements: macOS 15.0+, universal ------------------
+# ---- the pkg's own requirements: macOS 14.0+, universal ------------------
 EXP=$(mktemp -d)/pkg
 pkgutil --expand "$PKG" "$EXP"
 ! grep -q 'hostArchitectures="arm64"' "$EXP/Distribution" && pass "Distribution: not restricted to arm64" || fail "Distribution hostArchitectures: $(grep -i hostArch "$EXP/Distribution")"
-grep -q '<os-version min="15.0"' "$EXP/Distribution" && pass "Distribution: allowed-os-versions min 15.0" || fail "Distribution os-version: $(grep -i os-version "$EXP/Distribution")"
+grep -q '<os-version min="14.0"' "$EXP/Distribution" && pass "Distribution: allowed-os-versions min 14.0" || fail "Distribution os-version: $(grep -i os-version "$EXP/Distribution")"
 
 # ---- install --------------------------------------------------------------
 if sudo installer -pkg "$PKG" -target / >"$W/install.log" 2>&1; then
@@ -53,10 +53,10 @@ else
 fi
 lipo -archs /usr/local/bin/etphonehome | tr ' ' '\n' | sort | tr '\n' ' ' | grep -qx 'arm64 x86_64 ' \
   && pass "universal binary: $(lipo -archs /usr/local/bin/etphonehome)" || fail "not universal: $(lipo -archs /usr/local/bin/etphonehome)"
-/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' /Applications/ETPH.app/Contents/Info.plist | grep -qx '15.0' \
-  && pass "LSMinimumSystemVersion 15.0" || fail "LSMinimumSystemVersion: $(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' /Applications/ETPH.app/Contents/Info.plist)"
-vtool -show-build /usr/local/bin/etphonehome 2>/dev/null | grep -Eq 'minos 15\.0' \
-  && pass "binary deployment target minos 15.0" || fail "minos: $(vtool -show-build /usr/local/bin/etphonehome 2>&1 | grep -i minos)"
+/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' /Applications/ETPH.app/Contents/Info.plist | grep -qx '14.0' \
+  && pass "LSMinimumSystemVersion 14.0" || fail "LSMinimumSystemVersion: $(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' /Applications/ETPH.app/Contents/Info.plist)"
+vtool -show-build /usr/local/bin/etphonehome 2>/dev/null | grep -Eq 'minos 14\.0' \
+  && pass "binary deployment target minos 14.0" || fail "minos: $(vtool -show-build /usr/local/bin/etphonehome 2>&1 | grep -i minos)"
 SIG=$(codesign -dv /Applications/ETPH.app 2>&1 || true)
 if echo "$SIG" | grep -q 'Signature=adhoc'; then pass "menu-bar app ad-hoc signed (no Developer ID configured)"
 elif echo "$SIG" | grep -q 'Authority=Developer ID Application'; then pass "menu-bar app signed with a Developer ID Application certificate"

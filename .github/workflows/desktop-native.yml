@@ -3,9 +3,9 @@
 # and has no macOS runners; Windows runs on our own VM, see below). Forgejo ignores .github/workflows
 # because .forgejo/workflows exists.
 #
-# * macOS: universal (Apple silicon + Intel), macOS 15+ (every version Apple still
+# * macOS: universal (Apple silicon + Intel), macOS 14+ (every version Apple still
 #   patches) CLI + menu-bar app, .pkg, installed and tested on xcode-27 (newest, arm64),
-#   macos-26-intel (last Intel) and macos-15 (oldest patched, arm64): utun, routes,
+#   macos-26-intel (last Intel) and macos-14 (oldest patched, arm64): utun, routes,
 #   scutil DNS, HTTPS through the phone core, the launchd service + ctl.
 # * Windows: moved to Forgejo (.forgejo/workflows/desktop-windows.yml on our own Windows VM). The GitHub copy is
 #   windows-e2e-fallback.yml, workflow_dispatch only.
@@ -68,9 +68,9 @@ jobs:
 
   # Owner rule 2026-10-30: support every macOS version Apple still security-patches (and
   # drop it when Apple stops). Patched today: 15, 26, 27 (support.apple.com/en-us/100100).
-  # build-pkg.sh MIN_MACOS=15.0 = deployment target = Info.plist LSMinimumSystemVersion =
+  # build-pkg.sh MIN_MACOS=14.0 = deployment target = Info.plist LSMinimumSystemVersion =
   # the pkg's allowed-os-versions. Images: xcode-27 = newest (macOS 27, arm64);
-  # macos-26-intel = last Intel macOS; macos-15 = oldest patched, arm64.
+  # macos-26-intel = last Intel macOS; macos-14 = oldest patched, arm64.
   macos-pkg:
     name: macOS package (universal)
     runs-on: xcode-27
@@ -86,9 +86,9 @@ jobs:
         run: cargo clippy -p etphonehome-macos -p etphonehome-tray -p etphonehome-common --all-targets -- -D warnings
       - name: Unit tests (macOS)
         working-directory: desktop
-        # macOS 15 "Local Network" privacy blocks multicast for the unprivileged
+        # macOS 15+ "Local Network" privacy blocks multicast for the unprivileged
         # runner user, so the real-mDNS-responder test finds nothing there (it
-        # passed as root on macos-15, and on macos-14). Run it as root, the way
+        # passed as root on macos-15 and macos-14). Run it as root, the way
         # the launchd service runs; everything else runs as the runner user.
         run: |
           cargo test -p etphonehome-common --lib -- --skip mdns_discovery_finds_advertised_service
@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [xcode-27, macos-26-intel, macos-15]
+        os: [xcode-27, macos-26-intel, macos-14]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

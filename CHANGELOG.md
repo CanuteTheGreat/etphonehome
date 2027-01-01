@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **macOS minimum is now 14 (Sonoma):** Apple still security-patches macOS 14, so the client follows the support rule (every version Apple still patches). The `.pkg` deployment target, `LSMinimumSystemVersion` and installer `allowed-os-versions` are 14.0, and the macOS end-to-end test runs on macOS 14 (oldest patched) instead of 15.
+
 ### Added
 - GUI, tray, LuCI, Android texts and the command line now share one set of settings (`ci/parity.toml`, checked on every push by the `parity` workflow). New: a pairing-token field per profile (the old `[auth]` tokens are still read), `etphonehome config get|set`, `rename-profile`, `forget-token`, `completions bash|zsh|fish` and a manual page, "Find phones on WiFi" and "Connect over USB" in the GUI, a TLS switch, and `peeraddr`/`loglevel` fields in LuCI.
 - Help for every program in one plain style: grouped command list, one example per command, at most 80 columns, "did you mean" for typos.

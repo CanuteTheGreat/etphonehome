@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build ETPH for macOS on a Mac: universal (Apple silicon + Intel, macOS 15+) CLI and
+# Build ETPH for macOS on a Mac: universal (Apple silicon + Intel, macOS 14+) CLI and
 # menu-bar app, ad-hoc signed, as an installer package plus a CLI tarball.
 #
 #   build-pkg.sh <version> <out dir>
@@ -19,13 +19,13 @@ NUM=${VER#v}
 [[ "$NUM" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || NUM=$(sed -n 's/^version = "\(.*\)"/\1/p' "$ROOT/desktop/Cargo.toml" | head -1)
 cd "$ROOT/desktop"
 # Support rule (owner, 2026-10-30): every macOS version Apple still security-patches,
-# on every architecture those versions run on. Today: macOS 15 Sequoia (oldest
+# on every architecture those versions run on. Today: macOS 14 Sonoma (oldest
 # patched) through 27, Apple silicon + Intel (Intel Macs run up to macOS 26), so one
 # universal binary. MIN_MACOS feeds the deployment target, Info.plist's
 # LSMinimumSystemVersion and the installer's allowed-os-versions. When Apple stops
 # patching the oldest release, raise MIN_MACOS; when no patched macOS runs on Intel,
 # drop x86_64 (the monthly Apple-support check opens an issue for either).
-MIN_MACOS=15.0
+MIN_MACOS=14.0
 for t in aarch64-apple-darwin x86_64-apple-darwin; do
   rustup target add "$t" >/dev/null
   MACOSX_DEPLOYMENT_TARGET=$MIN_MACOS cargo build --release --target "$t" -p etphonehome-macos -p etphonehome-tray

@@ -62,6 +62,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/launcher_label"
+            android:windowSoftInputMode="stateHidden|adjustResize"
             android:theme="@style/Theme.ETPhoneHome">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

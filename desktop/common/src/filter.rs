@@ -172,6 +172,84 @@ impl FilterConfig {
     }
 }
 
+/// What `etphonehome filter-check` reports for one profile's filter. The
+/// verdict (`problem`) is [`FilterConfig::wire_problem`] itself, the same
+/// check `connect` runs; the rest only explains it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct FilterCheck {
+    /// "active" (`enabled = true`: the rules are enforced here and on the
+    /// phone) or "disabled" (the rules are still sent, but nothing is blocked).
+    pub state: &'static str,
+    /// "whitelist" or "blacklist"
+    pub mode: &'static str,
+    pub rules: usize,
+    pub rules_enabled: usize,
+    /// Rules the phone takes from one update (1024).
+    pub max_rules: usize,
+    /// Payload bytes of the `ConfigUpdate` `connect` sends (the real encoding).
+    pub wire_bytes: usize,
+    /// Payload bytes one message can carry (65535).
+    pub max_wire_bytes: usize,
+    /// Enabled rules whose address or port spec does nothing (unsupported).
+    pub unsupported: Vec<RuleProblem>,
+    /// Why `connect` would refuse this filter, or `None`.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct RuleProblem {
+    pub index: usize,
+    pub id: String,
+    pub why: String,
+}
+
+impl FilterCheck {
+    pub fn usable(&self) -> bool {
+        self.problem.is_none()
+    }
+}
+
+impl FilterConfig {
+    /// Read-only report for `etphonehome filter-check`; sends nothing.
+    pub fn check(&self) -> FilterCheck {
+        let msg = crate::protocol::Message::ConfigUpdate(self.to_config_update());
+        let mut framed = Vec::new();
+        let wire_bytes = match msg.write_to(&mut framed) {
+            // 5 = frame header (magic 2, type 1, length 2)
+            Ok(()) => framed.len().saturating_sub(5),
+            Err(crate::protocol::ProtocolError::PayloadTooLarge(n)) => n,
+            Err(_) => 0,
+        };
+        FilterCheck {
+            state: if self.enabled { "active" } else { "disabled" },
+            mode: match self.mode {
+                FilterMode::Whitelist => "whitelist",
+                FilterMode::Blacklist => "blacklist",
+            },
+            rules: self.rules.len(),
+            rules_enabled: self.rules.iter().filter(|r| r.enabled).count(),
+            max_rules: MAX_WIRE_RULES,
+            wire_bytes,
+            max_wire_bytes: u16::MAX as usize,
+            // Only an active filter's enabled rules count (as in wire_problem).
+            unsupported: self
+                .rules
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| self.enabled && r.enabled)
+                .filter_map(|(i, r)| {
+                    r.spec_problem().map(|why| RuleProblem {
+                        index: i,
+                        id: r.id.clone(),
+                        why,
+                    })
+                })
+                .collect(),
+            problem: self.wire_problem(),
+        }
+    }
+}
+
 /// Most rules the phone takes from one `ConfigUpdate` (`MAX_WIRE_RULES` in
 /// android/core/.../filter/FilterConfig.kt).
 pub const MAX_WIRE_RULES: usize = 1024;

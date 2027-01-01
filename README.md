@@ -328,6 +328,8 @@ etphonehome delete-profile my-home-wifi
 Each saved phone keeps its own pairing token: `etphonehome save-profile NAME --token ...`
 (or the token field of the desktop window); saving again keeps it, `etphonehome forget-token
 NAME` removes it, `etphonehome rename-profile OLD NEW` renames the phone.
+`etphonehome filter-check [NAME] [--json]` reads the saved traffic filter and says whether
+`connect` will accept it (read-only, no connection; exit 0 usable or off, 1 unusable, 2 no such phone).
 `etphonehome config get` and `config set default.interface tun5` show and change the
 defaults (reconnect, retries, adapter name, encryption, timeout, debug) that every command,
 the desktop window and the config file share.

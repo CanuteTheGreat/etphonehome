@@ -100,6 +100,7 @@ Saved phones:
   rename-profile  Give a saved phone a new name
   delete-profile  Forget a saved phone
   forget-token    Remove the pairing token of a saved phone
+  filter-check    Check the traffic filter of a saved phone before connecting
   config          Show or change the default settings
 
 Router and service:

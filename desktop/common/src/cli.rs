@@ -53,6 +53,7 @@ pub const GROUPS: &[(&str, &[&str])] = &[
             "rename-profile",
             "delete-profile",
             "forget-token",
+            "filter-check",
             "config",
         ],
     ),
@@ -401,6 +402,26 @@ pub enum Commands {
     /// List the saved phones
     #[command(after_help = "Example:\n  etphonehome list-profiles")]
     ListProfiles,
+
+    /// Check the traffic filter of a saved phone before connecting
+    ///
+    /// Reads the config only: no connection is made and nothing is changed.
+    /// It runs the check `connect` runs, so it reports what would make
+    /// `connect` refuse: rules with an address or port the phone cannot use,
+    /// more rules than the phone takes (1024) or more than one message holds
+    /// (65535 bytes). A filter that is off (`enabled = false`) is reported as
+    /// disabled. Without a name every saved phone is checked. Exit status: 0
+    /// all usable, 1 a filter is unusable, 2 no such phone or unreadable config.
+    #[command(
+        after_help = "Examples:\n  etphonehome filter-check my-phone\n  etphonehome filter-check --json"
+    )]
+    FilterCheck {
+        /// Name of the saved phone (default: all)
+        name: Option<String>,
+        /// Print the result as JSON (for scripts)
+        #[arg(long)]
+        json: bool,
+    },
 
     /// Save a phone, or change a saved one
     ///
@@ -1216,6 +1237,20 @@ pub async fn run(cli: Cli, platform: Platform) -> Result<()> {
                 "{}",
                 runner::format_profiles(&runner::load_config_at(&path)?)
             );
+            Ok(())
+        }
+        Commands::FilterCheck { name, json } => {
+            let report = runner::filter_check_at(&cfg_path()?, name.as_deref());
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report.json)?);
+            } else if report.code == 2 {
+                eprint!("{}", report.text);
+            } else {
+                print!("{}", report.text);
+            }
+            if report.code != 0 {
+                std::process::exit(report.code);
+            }
             Ok(())
         }
         Commands::SaveProfile {

@@ -30,6 +30,7 @@ commands = [
   "delete-profile",
   "discover-ip",
   "discover-wifi",
+  "filter-check",
   "forget-token",
   "list-profiles",
   "rename-profile",
@@ -96,6 +97,8 @@ flags = [
   "delete-profile <name>",
   "discover-wifi --json",
   "discover-wifi --timeout",
+  "filter-check --json",
+  "filter-check <name>",
   "forget-token <name>",
   "rename-profile <from>",
   "rename-profile <to>",
@@ -526,6 +529,9 @@ uci = "ipaddr"
 id = "filter-rules"
 text = "Traffic filter rules (allow/block)"
 cli = [
+  "filter-check",
+  "filter-check --json",
+  "filter-check <name>",
   "profiles.filter.enabled",
   "profiles.filter.log_blocked",
   "profiles.filter.mode",

@@ -2088,6 +2088,119 @@ pub fn delete_profile_at(path: &Path, name: &str) -> Result<()> {
     config.save(path)
 }
 
+/// What `etphonehome filter-check` prints, and its exit code.
+pub struct FilterReport {
+    pub text: String,
+    pub json: serde_json::Value,
+    /// 0 every checked filter is usable (or off), 1 a filter is unusable,
+    /// 2 no such phone or the config can't be read.
+    pub code: i32,
+}
+
+/// Read-only: check the saved traffic filter of `name` (or of every saved
+/// phone) with the same `FilterConfig::wire_problem` that `connect` runs.
+/// It opens no connection and never prints a pairing token: the report holds
+/// profile names, rule counts and messages only, and a config that does not
+/// parse is reported by line number, not by quoting the file.
+pub fn filter_check_at(path: &Path, name: Option<&str>) -> FilterReport {
+    use serde_json::json;
+    use std::fmt::Write;
+    let fail = |error: String| FilterReport {
+        text: format!("{error}\n"),
+        json: json!({"ok": false, "config": path.display().to_string(), "error": error, "profiles": []}),
+        code: 2,
+    };
+    let config = if path.exists() {
+        let content = match std::fs::read_to_string(path) {
+            Ok(c) => c,
+            Err(e) => return fail(format!("can't read {}: {}", path.display(), e.kind())),
+        };
+        match toml::from_str::<Config>(&content) {
+            Ok(c) => c,
+            Err(e) => {
+                // toml's own message can quote the bad value, and the bad
+                // value may be a token: report the line and its key only.
+                let at = e
+                    .span()
+                    .map(|s| content[..s.start.min(content.len())].matches('\n').count());
+                let key = at
+                    .and_then(|l| content.lines().nth(l))
+                    .and_then(|l| l.split_once('='))
+                    .map(|(k, _)| k.trim())
+                    .filter(|k| {
+                        !k.is_empty()
+                            && k.len() <= 40
+                            && k.chars().all(|c| {
+                                c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.'
+                            })
+                    });
+                return fail(format!(
+                    "{} is not a valid config{}{}",
+                    path.display(),
+                    at.map(|l| format!(" (line {}", l + 1)).unwrap_or_default(),
+                    match (at, key) {
+                        (Some(_), Some(k)) => format!(", {k})"),
+                        (Some(_), None) => ")".to_string(),
+                        _ => String::new(),
+                    }
+                ));
+            }
+        }
+    } else {
+        Config::default()
+    };
+    let chosen: Vec<&Profile> = match name {
+        Some(n) => match config.get_profile(n) {
+            Some(p) => vec![p],
+            None => {
+                return fail(format!(
+                    "Profile '{n}' not found in {} (see `etphonehome list-profiles`)",
+                    path.display()
+                ))
+            }
+        },
+        None => config.profiles.iter().collect(),
+    };
+    let mut text = String::new();
+    let mut profiles = Vec::new();
+    let mut code = 0;
+    for p in &chosen {
+        let c = p.filter.check();
+        let rules = format!("{} rule(s), {} on", c.rules, c.rules_enabled);
+        let size = format!("{} of {} bytes", c.wire_bytes, c.max_wire_bytes);
+        let _ = match (&c.problem, c.state) {
+            (Some(why), state) => {
+                code = 1;
+                writeln!(text, "{}: UNUSABLE ({state}, {}): {why}", p.name, c.mode)
+            }
+            (None, "active") => writeln!(
+                text,
+                "{}: active, {} mode, {rules}, {size}: ok",
+                p.name, c.mode
+            ),
+            (None, _) => writeln!(
+                text,
+                "{}: disabled, {rules}; nothing is blocked (set enabled = true to use it)",
+                p.name
+            ),
+        };
+        profiles.push(json!({
+            "name": p.name,
+            "connection": format!("{:?}", p.connection_type).to_lowercase(),
+            "usable": c.usable(),
+            "filter": c,
+        }));
+    }
+    if chosen.is_empty() {
+        let _ = writeln!(text, "No saved phones in {}", path.display());
+    }
+    FilterReport {
+        text,
+        json: json!({"ok": code == 0, "config": path.display().to_string(), "error": null, "profiles": profiles}),
+        code,
+    }
+}
+
 /// Human-readable profile listing (printed to stdout by the CLIs).
 pub fn format_profiles(config: &Config) -> String {
     use std::fmt::Write;
@@ -3585,5 +3698,56 @@ mod tests {
         assert!(s.contains("set State:/Network/Service/etphonehome-utun7/IPv4\n"));
         assert!(s.contains("d.add ServerAddresses * 9.9.9.9\n"));
         assert!(s.ends_with("set State:/Network/Service/etphonehome-utun7/DNS\n"));
+    }
+}
+
+#[cfg(test)]
+mod filter_check_tests {
+    use super::*;
+
+    fn file(tag: &str, body: &str) -> std::path::PathBuf {
+        let p = std::env::temp_dir().join(format!("etph-fc-{}-{tag}.toml", std::process::id()));
+        std::fs::write(&p, body).unwrap();
+        p
+    }
+
+    #[test]
+    fn reports_active_disabled_unusable_missing_and_never_quotes_the_file() {
+        let body =
+            "[[profiles]]\nname = \"a\"\ntype = \"wifi\"\nhost = \"h\"\ntoken = \"SENTINEL\"\n\
+            [profiles.filter]\nenabled = true\nmode = \"blacklist\"\n\
+            [[profiles.filter.rules]]\nid = \"r\"\naction = \"block\"\ndest_port = \"8o\"\n\
+            [[profiles]]\nname = \"b\"\ntype = \"usb\"\n";
+        let p = file("a", body);
+        let all = filter_check_at(&p, None);
+        assert_eq!(all.code, 1);
+        assert!(all.text.contains("a: UNUSABLE"), "{}", all.text);
+        assert!(all.text.contains("b: disabled"), "{}", all.text);
+        assert_eq!(filter_check_at(&p, Some("b")).code, 0);
+        assert_eq!(filter_check_at(&p, Some("nope")).code, 2);
+        let bad = file("b", "[[profiles]]\nname = \"a\"\ntoken = 12345SENTINEL\n");
+        let r = filter_check_at(&bad, None);
+        assert_eq!(r.code, 2);
+        assert!(!r.text.contains("SENTINEL") && !r.json.to_string().contains("SENTINEL"));
+        for f in [p, bad] {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+
+    /// Not a test: `ETPH_DUMP_CONFIG=file ETPH_DUMP_PROFILE=name ETPH_DUMP_OUT=file cargo
+    /// test -- --ignored dump_encoded_update` writes the frame `connect` sends first
+    /// (`session.rs`: `Message::ConfigUpdate(filter.to_config_update())`), for the
+    /// filter-check proof to compare with.
+    #[test]
+    #[ignore]
+    fn dump_encoded_update() {
+        let var = |k: &str| std::env::var(k).unwrap();
+        let cfg = load_config_at(Path::new(&var("ETPH_DUMP_CONFIG"))).unwrap();
+        let p = cfg.get_profile(&var("ETPH_DUMP_PROFILE")).unwrap();
+        let mut frame = Vec::new();
+        crate::protocol::Message::ConfigUpdate(p.filter.to_config_update())
+            .write_to(&mut frame)
+            .unwrap();
+        std::fs::write(var("ETPH_DUMP_OUT"), frame).unwrap();
     }
 }

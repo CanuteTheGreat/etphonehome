@@ -69,6 +69,8 @@ jobs:
         run: python3 -I .forgejo/scripts/check-parity.py --etphonehome desktop/target/debug/etphonehome --selftest
       - name: UCI names, defaults and LuCI fields match the script (openwrt/uci-cli-map.tsv)
         run: python3 -I openwrt/test/uci-map-test.py
+      - name: Package installs in the OpenWrt VM test retry only on a download fault (openwrt/test/pkg-retry-test.py)
+        run: python3 -I openwrt/test/pkg-retry-test.py
       - uses: actions/upload-artifact@v3
         if: always()
         with:

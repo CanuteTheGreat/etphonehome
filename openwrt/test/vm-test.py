@@ -30,6 +30,7 @@ import http.server
 import json
 import os
 import shutil
+import re
 import socket
 import subprocess
 import sys
@@ -50,6 +51,36 @@ def check(ok, what, detail=""):
         FAILS.append(what)
     return ok
 
+
+# A package install is retried (3 attempts) ONLY when its output shows a download fault: the feed dropped the connection
+# ("Connection aborted" while fetching libipset13, run 73389). Anything else (a conflict, a bad signature, a missing
+# package, a failing post-install script) is a real packaging error and fails at once.
+DOWNLOAD_FAULT = re.compile(
+    r"connection (aborted|reset|refused|closed|timed out)|timed? ?out|network (error|is unreachable)|"
+    r"temporary (error|failure in name resolution)|unable to connect|failed to connect|could not resolve|"
+    r"failed to download|download failed|unexpected end of file|remote end closed", re.I)
+PACKAGING_ERROR = re.compile(
+    r"conflicts? with|file conflicts|bad signature|untrusted|signature verification|post-?install|"
+    r"unsatisfiable|no such package|not found in any repository|cannot satisfy dependencies", re.I)
+
+
+def is_download_fault(out):
+    """True when the output of a failed package command names a download fault and no real packaging error."""
+    return bool(DOWNLOAD_FAULT.search(out)) and not PACKAGING_ERROR.search(out)
+
+
+def pkg_run(con, cmd, timeout, attempts=3, pause=10):
+    """con.sh(cmd) again (up to attempts times) only while it fails with a download fault. Returns (rc, out) of the last try."""
+    for n in range(1, attempts + 1):
+        rc, out = con.sh(cmd, timeout)
+        if rc == 0 or n == attempts or not is_download_fault(out):
+            if n > 1:
+                log(f"package command needed {n} attempt(s), rc={rc}")
+            return rc, out
+        log(f"package command hit a download fault (attempt {n}/{attempts}), retrying in {pause}s: "
+            + " / ".join(l for l in out.splitlines() if DOWNLOAD_FAULT.search(l))[:200])
+        time.sleep(pause)
+    return rc, out
 
 def sh(cmd, check_rc=True, **kw):
     r = subprocess.run(cmd, shell=True, text=True, capture_output=True, **kw)
@@ -337,13 +368,17 @@ def main():
         # (opkg list-installed takes ONE pattern: 'list-installed kmod-tun mwan3' listed only kmod-tun, so this check failed on every
         # 24.10 run although both packages were installed; run 66784 serial log: Configuring kmod-tun / mwan3, then rc=1.)
         if apk:
-            rc, out = con.sh("for i in 1 2 3; do apk update && break; sleep 10; done; "
-                             "for i in 1 2 3; do apk add kmod-tun mwan3 && break; sleep 10; done; "
-                             "apk info -e kmod-tun mwan3 | wc -l | grep -qx 2", 600)
+            rc, out = pkg_run(con, "apk update", 300)
+            if rc == 0:
+                rc, out = pkg_run(con, "apk add kmod-tun mwan3", 600)
+            if rc == 0:
+                rc, o2 = con.sh("apk info -e kmod-tun mwan3 | wc -l | grep -qx 2", 60)
         else:
-            rc, out = con.sh("for i in 1 2 3; do opkg update && break; sleep 10; done; "
-                             "for i in 1 2 3; do opkg install kmod-tun mwan3 && break; sleep 10; done; "
-                             "opkg list-installed | grep -E '^(kmod-tun|mwan3) ' | wc -l | grep -qx 2", 600)
+            rc, out = pkg_run(con, "opkg update", 300)
+            if rc == 0:
+                rc, out = pkg_run(con, "opkg install kmod-tun mwan3", 600)
+            if rc == 0:
+                rc, o2 = con.sh("opkg list-installed | grep -E '^(kmod-tun|mwan3) ' | wc -l | grep -qx 2", 60)
         log(f"feed cache: {FeedCache.stats['fetched']} fetched, {FeedCache.stats['hit']} from cache, {FeedCache.stats['retries']} retries")
         why = [l for l in out.splitlines() if any(k in l for k in ("rror", "Failed", "failed", "Collected", "wget", "Cannot", "not found"))]
         check(rc == 0, "kmod-tun and mwan3 installed from the OpenWrt feeds (no adb package: built-in ADB host)",
@@ -359,9 +394,9 @@ def main():
                  and ("_x86_64." in f or f.startswith("luci-app-etph"))]
         con.sh("cd /tmp && " + " && ".join(f"wget -q http://192.168.1.2:8000/{f}" for f in files), 120)
         if apk:
-            rc, out = con.sh("cd /tmp && apk add --allow-untrusted " + " ".join(files), 300)
+            rc, out = pkg_run(con, "cd /tmp && apk add --allow-untrusted " + " ".join(files), 300)
         else:
-            rc, out = con.sh("cd /tmp && opkg install " + " ".join(files), 300)
+            rc, out = pkg_run(con, "cd /tmp && opkg install " + " ".join(files), 300)
         check(rc == 0, f"etph + luci-app-etph packages install ({', '.join(files)})", out[-1500:])
         rc, out = con.sh("etphonehome --version; ls -l /usr/sbin/etphonehome /lib/netifd/proto/etph.sh "
                          "/usr/libexec/etph-luci /www/luci-static/resources/view/etph/status.js")

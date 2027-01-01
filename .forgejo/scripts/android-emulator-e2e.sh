@@ -642,7 +642,11 @@ client_stop
 # set_port types into the app's port field and presses the keyboard's Done key.
 set_port() { # text ("" = clear the field)
   launch
-  tap portInput || return 1
+  dump; cp "$LOG/ui.xml" "$LOG/port-ui-$(date +%s).xml" 2>/dev/null  # what the screen looked like before the tap (diagnosis if the field is not found)
+  if ! tap portInput; then
+    echo "port field not found; ids on screen:"; grep -o 'resource-id="[^"]*etph:id/[^"]*"[^>]*bounds="[^"]*"' "$LOG/ui.xml" | sed 's/resource-id=.*id\///; s/"[^>]*bounds=/ /' | head -30
+    return 1
+  fi
   sleep 1
   adb shell input keyevent KEYCODE_MOVE_END
   for _ in $(seq 1 8); do adb shell input keyevent KEYCODE_DEL; done

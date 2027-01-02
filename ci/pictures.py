@@ -176,17 +176,25 @@ def run(width, height, dark, count, directory, seen):
         assert grab((286, header - 10, 320, header + 10)).tobytes() != off, "New rule did not switch on"
         ACTION, PROTOCOL, MENU = 385, 490, 31
 
-        def below_is_menu(px):
-            # The list opens downwards when there is room, upwards when not; look where it is.
-            probe = (px - 20, header + MENU - 6, px + 20, header + MENU + 6)
-            return grab(probe).tobytes() != shut
+        def probes(px):
+            return [grab((px - 20, y - 6, px + 20, y + 6)).tobytes()
+                    for y in (header + MENU, header - MENU)]
 
         def choose(px, entries, index, picture=None):
-            """Open the drop-down at px and click entry `index` (0-based) of `entries`."""
-            global shut
-            shut = grab((px - 20, header + MENU - 6, px + 20, header + MENU + 6)).tobytes()
+            """Open the drop-down at px and click entry `index` (0-based) of `entries`.
+
+            The list opens downwards when there is room and upwards when not; wait until
+            it shows on one side, then click the entry on that side."""
+            shut = probes(px)
             click(px, header)
-            down = below_is_menu(px)
+            for _ in range(30):
+                now = probes(px)
+                if now != shut:
+                    break
+                time.sleep(.1)
+            else:
+                raise AssertionError(("drop-down did not open", px))
+            down = now[0] != shut[0]
             if picture:
                 snap(picture)
             click(px, header + MENU * (index + 1) if down else header - MENU * (entries - index))

@@ -163,7 +163,8 @@ pub fn room_note(f: &FilterConfig) -> Option<String> {
     if c.problem.is_some() {
         return None; // the error says it already
     }
-    let used = (c.wire_bytes as f64 / c.max_wire_bytes as f64).max(c.rules as f64 / c.max_rules as f64);
+    let used =
+        (c.wire_bytes as f64 / c.max_wire_bytes as f64).max(c.rules as f64 / c.max_rules as f64);
     if used <= 0.8 {
         return None;
     }
@@ -175,17 +176,14 @@ pub fn room_note(f: &FilterConfig) -> Option<String> {
     };
     let more = by_bytes.min(c.max_rules.saturating_sub(c.rules));
     Some(match more {
-        0 => "The filter is full: no more rules fit. Remove or merge rules, or shorten rule names.".to_string(),
+        0 => "The filter is full: no more rules fit. Remove or merge rules, or shorten rule names."
+            .to_string(),
         1 => "The filter is nearly full: about 1 more rule fits.".to_string(),
         n => format!("The filter is nearly full: about {n} more rules fit."),
     })
 }
 
-fn danger_input(
-    theme: &iced::Theme,
-    status: text_input::Status,
-    bad: bool,
-) -> text_input::Style {
+fn danger_input(theme: &iced::Theme, status: text_input::Status, bad: bool) -> text_input::Style {
     let mut style = text_input::default(theme, status);
     if bad {
         style.border.color = theme.extended_palette().danger.strong.color;
@@ -219,8 +217,10 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
         ]
         .spacing(8)
         .align_y(iced::Alignment::Center),
-        text("Blank addresses and ports match anything. New rules are off until you switch them on.")
-            .size(14)
+        text(
+            "Blank addresses and ports match anything. New rules are off until you switch them on."
+        )
+        .size(14)
     ]
     .spacing(8);
     for (i, r) in f.rules.iter().enumerate() {
@@ -265,9 +265,13 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
                             PROTOCOLS,
                             PROTOCOLS
                                 .iter()
-                                .find(|p| p.0 == r.protocol || (p.0.is_none() && r.protocol == Some(Protocol::Any)))
+                                .find(|p| p.0 == r.protocol
+                                    || (p.0.is_none() && r.protocol == Some(Protocol::Any)))
                                 .copied(),
-                            move |p: Choice<Option<Protocol>>| Filter(Rule(i, Field::Protocol(p.0)))
+                            move |p: Choice<Option<Protocol>>| Filter(Rule(
+                                i,
+                                Field::Protocol(p.0)
+                            ))
                         )
                         .width(118),
                         iced::widget::space::horizontal(),
@@ -306,15 +310,35 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
                     .spacing(6),
                     row![
                         text("From").width(55),
-                        input("Source IP or CIDR", &r.source_ip, Field::Source, "source_ip"),
-                        input("Source ports", &r.source_port, Field::SourcePort, "source_port")
+                        input(
+                            "Source IP or CIDR",
+                            &r.source_ip,
+                            Field::Source,
+                            "source_ip"
+                        ),
+                        input(
+                            "Source ports",
+                            &r.source_port,
+                            Field::SourcePort,
+                            "source_port"
+                        )
                     ]
                     .spacing(6),
                     column(error_under(["source_ip", "source_port"])),
                     row![
                         text("To").width(55),
-                        input("Destination IP or CIDR", &r.dest_ip, Field::Destination, "dest_ip"),
-                        input("Ports, e.g. 80,443", &r.dest_port, Field::DestinationPort, "dest_port")
+                        input(
+                            "Destination IP or CIDR",
+                            &r.dest_ip,
+                            Field::Destination,
+                            "dest_ip"
+                        ),
+                        input(
+                            "Ports, e.g. 80,443",
+                            &r.dest_port,
+                            Field::DestinationPort,
+                            "dest_port"
+                        )
                     ]
                     .spacing(6),
                     column(error_under(["dest_ip", "dest_port"])),
@@ -375,8 +399,16 @@ mod tests {
         assert!(status(&f).1);
         apply(&mut f, Toggle);
         assert!(!status(&f).1);
-        assert!(status(&f).0.contains("rule 1 has a wrong entry"), "{}", status(&f).0);
-        assert!(f.rules[0].spec_problem_field().unwrap().1.contains("destination port"));
+        assert!(
+            status(&f).0.contains("rule 1 has a wrong entry"),
+            "{}",
+            status(&f).0
+        );
+        assert!(f.rules[0]
+            .spec_problem_field()
+            .unwrap()
+            .1
+            .contains("destination port"));
         apply(&mut f, Rule(0, Field::Enabled));
         assert!(status(&f).1);
     }
@@ -396,14 +428,20 @@ mod tests {
         let n = 65535 * 85 / 100 - wire(&f) + f.rules[0].id.len();
         apply(&mut f, Rule(0, Field::Id("a".repeat(n))));
         let note = room_note(&f).unwrap();
-        assert!(note.contains("full") && note.contains("no more rules fit"), "{note}");
+        assert!(
+            note.contains("full") && note.contains("no more rules fit"),
+            "{note}"
+        );
         // many small rules: a count in words, no byte numbers
         let mut f = FilterConfig::default();
         for _ in 0..900 {
             apply(&mut f, Add);
         }
         let note = room_note(&f).unwrap();
-        assert!(note.starts_with("The filter is nearly full: about "), "{note}");
+        assert!(
+            note.starts_with("The filter is nearly full: about "),
+            "{note}"
+        );
         assert!(note.ends_with(" more rules fit."), "{note}");
         assert!(!note.contains("bytes") && !note.contains("65535"), "{note}");
     }
@@ -430,9 +468,15 @@ mod tests {
             apply_with_undo(&mut f, &mut undo, Rule(i, Field::Id(id.into())));
         }
         apply_with_undo(&mut f, &mut undo, Delete(1));
-        assert_eq!(f.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["a", "c"]);
+        assert_eq!(
+            f.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["a", "c"]
+        );
         apply_with_undo(&mut f, &mut undo, Undo);
-        assert_eq!(f.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert_eq!(
+            f.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b", "c"]
+        );
         assert!(undo.is_none());
         apply_with_undo(&mut f, &mut undo, Delete(2));
         apply_with_undo(&mut f, &mut undo, Add);

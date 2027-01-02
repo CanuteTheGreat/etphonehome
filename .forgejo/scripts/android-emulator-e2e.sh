@@ -668,10 +668,22 @@ set_port() { # text ("" = clear the field)
     return 1
   fi
   sleep 1
-  adb shell input keyevent KEYCODE_MOVE_END
-  for _ in $(seq 1 8); do adb shell input keyevent KEYCODE_DEL; done
-  [ -n "$1" ] && adb shell input text "$1"
+  # Type, then read the field back and type again if the text is not what was asked (run 2362, API 26: the first
+  # '80' after the default-port check was not taken, no error showed and the next Start ran the service).
+  local _try got
+  for _try in 1 2 3; do
+    adb shell input keyevent KEYCODE_MOVE_END
+    for _ in $(seq 1 8); do adb shell input keyevent KEYCODE_DEL; done
+    [ -n "$1" ] && adb shell input text "$1"
+    sleep 1
+    dump; got=$(text_of portInput 2>/dev/null)
+    [ "$got" = "$1" ] && break
+    echo "set_port: field reads '$got', wanted '$1' (try $_try)"
+  done
   adb shell input keyevent KEYCODE_ENTER
+  # The app also validates when the field loses focus; TAB moves focus on, so an Enter that did not reach
+  # the editor action (no keyboard attached to the field) still validates.
+  adb shell input keyevent KEYCODE_TAB
   sleep 1
 }
 # listening(port): the phone itself says a TCP socket is in LISTEN state on that port (/proc/net/tcp{,6}).
@@ -688,6 +700,7 @@ for BAD in 80 1023 70000 100000 ""; do
   adb logcat -c
   set_port "$BAD"
   ERR=$(port_text textinput_error)
+  for _ in 1 2 3; do [ "$ERR" = "$PORT_FIELD_ERR" ] && break; sleep 2; ERR=$(port_text textinput_error); done
   [ "$ERR" = "$PORT_FIELD_ERR" ] && pass "port: '$BAD' is refused with: $ERR" || fail "port: '$BAD' was not refused ('$ERR')"
   tap startButton
   sleep 3

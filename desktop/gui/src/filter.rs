@@ -168,11 +168,9 @@ pub fn room_note(f: &FilterConfig) -> Option<String> {
     if used <= 0.8 {
         return None;
     }
-    let by_bytes = if c.rules == 0 {
-        usize::MAX
-    } else {
-        let per_rule = (c.wire_bytes / c.rules).max(1);
-        c.max_wire_bytes.saturating_sub(c.wire_bytes) / per_rule
+    let by_bytes = match c.wire_bytes.checked_div(c.rules) {
+        None => usize::MAX,
+        Some(per_rule) => c.max_wire_bytes.saturating_sub(c.wire_bytes) / per_rule.max(1),
     };
     let more = by_bytes.min(c.max_rules.saturating_sub(c.rules));
     Some(match more {

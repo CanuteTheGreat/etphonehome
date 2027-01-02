@@ -227,7 +227,7 @@ def run(width, height, dark, count, directory, seen):
                 snap(picture, redraw=False)
             click(px, header + MENU * (index + 1) if down else header - MENU * (entries - index))
 
-        choose(ACTION, 2, 1)  # Allow
+        choose(ACTION, 2, 1, "filter-dropdown-action")  # Allow
         choose(PROTOCOL, 4, 2, "filter-dropdown")  # UDP
         click(width - 199, header)  # Move it up
         header -= 191

@@ -50,9 +50,25 @@ def click(a, b):
     time.sleep(.25)
 
 
+SIZE = (800, 600)
+
+
 def bottom(steps=22):
-    x("mousemove", 415, 350, "click", "--repeat", steps, "--delay", 18, 5)
-    time.sleep(.35)
+    """Scroll the page to its end. A busy machine drops wheel events, so keep going until the
+    picture stops changing (a blinking caret changes a few pixels, a scroll changes thousands)."""
+    from PIL import ImageGrab, ImageChops
+    width, height = SIZE
+    previous = None
+    for _ in range(30):
+        x("mousemove", 415, 350, "click", "--repeat", steps, "--delay", 18, 5)
+        time.sleep(.4)
+        now = ImageGrab.grab(bbox=(200, 0, width - 30, height), xdisplay=os.environ["DISPLAY"])
+        if previous is not None:
+            changed = sum(1 for p in ImageChops.difference(now, previous).convert("L").getdata() if p)
+            if changed < 400:
+                return
+        previous = now
+    raise AssertionError("page never stopped scrolling")
 
 
 def luminance(rgb):
@@ -80,6 +96,8 @@ def reddish(image, box):
 def run(width, height, dark, count, directory, seen):
     import tomllib
     from PIL import ImageGrab, ImageChops
+    global SIZE
+    SIZE = (width, height)
     config = Path(directory) / "profile.toml"
     config.write_text(fixture(dark, count))
     proc = sp.Popen([os.getenv("GUI", "etphonehome-gui")], env=dict(

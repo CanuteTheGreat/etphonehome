@@ -9,3 +9,5 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/desktop/target \
     cargo build -j4 -p etphonehome-gui && cp target/debug/etphonehome-gui /usr/local/bin/
 COPY ci/pictures.py /src/ci/
+RUN mkdir pictures && chown 65534:65534 pictures
+USER 65534:65534

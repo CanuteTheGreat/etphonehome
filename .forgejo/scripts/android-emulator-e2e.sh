@@ -656,35 +656,61 @@ reveal_port() {
   return 1
 }
 port_text() { reveal_port; text_of "$1"; }
+# port_state: "x y|focused|text" of the port field in the last dump (fails when it is not in the tree).
+port_state() {
+  python3 - "$LOG/ui.xml" "$PKG" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+except ET.ParseError:
+    sys.exit(1)
+for n in root.iter("node"):
+    if n.get("package") == sys.argv[2] and (n.get("resource-id") or "").endswith(":id/portInput"):
+        a, b, c, d = map(int, re.findall(r"\d+", n.get("bounds")))
+        print(f"{(a+c)//2} {(b+d)//2}|{n.get('focused')}|{n.get('text')}")
+        sys.exit(0)
+sys.exit(1)
+PY
+}
+# The layout is still moving for a moment after the keyboard comes or goes (adjustResize): on API 26 a tap at the
+# field's position from a dump taken mid-move missed it (run 75719: ~100 px off), the typing went nowhere, the field
+# kept 8888 and the test's own Start then started the service. So: wait until two dumps agree on where the field is,
+# tap, require that it has focus, type, and require that it SHOWS what was typed before Enter.
 set_port() { # text ("" = clear the field)
+  local attempt prev cur st
   launch
-  reveal_port
-  dump; cp "$LOG/ui.xml" "$LOG/port-ui-$(date +%s).xml" 2>/dev/null  # what the screen looked like before the tap (diagnosis if the field is not found)
-  if ! tap portInput; then
-    adb exec-out screencap -p >"$LOG/port-missing-$(date +%s).png" 2>/dev/null
-    adb shell dumpsys input_method 2>/dev/null | grep -E "mInputShown|mImeWindowVis" | head -3
-    adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|InputMethod.*Frame|ime.*Frame" | head -4
-    echo "port field not found; ids on screen:"; grep -o 'resource-id="[^"]*etph:id/[^"]*"[^>]*bounds="[^"]*"' "$LOG/ui.xml" | sed 's/resource-id=.*id\///; s/"[^>]*bounds=/ /' | head -30
-    return 1
-  fi
-  sleep 1
-  # Type, then read the field back and type again if the text is not what was asked (run 2362, API 26: the first
-  # '80' after the default-port check was not taken, no error showed and the next Start ran the service).
-  local _try got
-  for _try in 1 2 3; do
+  for attempt in 1 2 3 4 5; do
+    reveal_port || true
+    prev=""
+    for _ in $(seq 1 10); do
+      dump; cur=$(port_state 2>/dev/null | cut -d'|' -f1)
+      [ -n "$cur" ] && [ "$cur" = "$prev" ] && break
+      prev=$cur; sleep 1
+    done
+    cp "$LOG/ui.xml" "$LOG/port-ui-$(date +%s).xml" 2>/dev/null  # what the screen looked like before the tap (diagnosis if the field is not found)
+    st=$(port_state 2>/dev/null) || { echo "set_port attempt $attempt: port field not in the tree"; continue; }
+    adb shell input tap ${st%%|*}
+    sleep 1
+    dump; st=$(port_state 2>/dev/null) || continue
+    if [ "$(cut -d'|' -f2 <<<"$st")" != true ]; then echo "set_port attempt $attempt: tap did not focus the port field (layout moved?), retrying"; continue; fi
     adb shell input keyevent KEYCODE_MOVE_END
     for _ in $(seq 1 8); do adb shell input keyevent KEYCODE_DEL; done
     [ -n "$1" ] && adb shell input text "$1"
-    sleep 1
-    dump; got=$(text_of portInput 2>/dev/null)
-    [ "$got" = "$1" ] && break
-    echo "set_port: field reads '$got', wanted '$1' (try $_try)"
+    sleep 0.5
+    dump; st=$(port_state 2>/dev/null) || continue
+    cur=${st#*|*|}
+    # an empty field shows its hint as text in the dump: anything that is not the typed digits is "empty" only when "" was asked
+    if [ "$cur" = "$1" ] || { [ -z "$1" ] && ! grep -Eq '^[0-9]+$' <<<"$cur"; }; then
+      adb shell input keyevent KEYCODE_ENTER
+      sleep 1
+      return 0
+    fi
+    echo "set_port attempt $attempt: field shows '$cur', wanted '$1', retrying"
   done
-  adb shell input keyevent KEYCODE_ENTER
-  # The app also validates when the field loses focus; TAB moves focus on, so an Enter that did not reach
-  # the editor action (no keyboard attached to the field) still validates.
-  adb shell input keyevent KEYCODE_TAB
-  sleep 1
+  adb exec-out screencap -p >"$LOG/port-missing-$(date +%s).png" 2>/dev/null
+  adb shell dumpsys input_method 2>/dev/null | grep -E "mInputShown|mImeWindowVis" | head -3
+  echo "port field could not be set to '$1'; ids on screen:"; grep -o 'resource-id="[^"]*etph:id/[^"]*"[^>]*bounds="[^"]*"' "$LOG/ui.xml" | sed 's/resource-id=.*id\///; s/"[^>]*bounds=/ /' | head -30
+  return 1
 }
 # listening(port): the phone itself says a TCP socket is in LISTEN state on that port (/proc/net/tcp{,6}).
 listening() {

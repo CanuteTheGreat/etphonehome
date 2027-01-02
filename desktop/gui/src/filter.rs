@@ -250,7 +250,7 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
             container(
                 column![
                     row![
-                        text(format!("Rule {}", i + 1)).width(52),
+                        text(format!("Rule {}", i + 1)).width(64),
                         toggler(r.enabled)
                             .label(if r.enabled { "On" } else { "Off" })
                             .width(Length::Shrink)

@@ -1,7 +1,7 @@
 use crate::message::Message;
 use etphonehome_common::{filter::Protocol, FilterAction, FilterConfig, FilterMode, FilterRule};
 use iced::{
-    widget::{button, column, container, pick_list, row, text, text_input, toggler},
+    widget::{button, column, container, pick_list, radio, row, text, text_input, toggler},
     Element, Length,
 };
 
@@ -204,17 +204,16 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
                 .on_toggle(|_| Filter(Log)),
         ]
         .spacing(24),
-        row![
-            text("Everything else:"),
-            pick_list(
-                MODES,
-                MODES.iter().find(|m| m.0 == f.mode).copied(),
-                |m: Choice<FilterMode>| Filter(Mode(m.0))
-            )
-            .width(270),
+        column![
+            text("Everything that no rule matches:"),
+            radio(MODES[0].1, FilterMode::Blacklist, Some(f.mode), |m| Filter(
+                Mode(m)
+            )),
+            radio(MODES[1].1, FilterMode::Whitelist, Some(f.mode), |m| Filter(
+                Mode(m)
+            )),
         ]
-        .spacing(8)
-        .align_y(iced::Alignment::Center),
+        .spacing(4),
         text(
             "Blank addresses and ports match anything. New rules are off until you switch them on."
         )

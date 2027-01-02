@@ -60,7 +60,6 @@ pub enum Message {
     ClearLogs,
 
     // Async task results
-    ProfilesLoaded(Vec<Profile>),
     ProfileSaved(Result<(), String>),
     /// Every setting of the table, as saved in config.toml.
     AllSettingsLoaded(Vec<(String, String)>),

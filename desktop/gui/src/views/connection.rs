@@ -21,11 +21,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
         app.selected_profile().cloned(),
         Message::SelectProfile,
     )
-    .placeholder(if app.profiles().is_empty() {
-        ""
-    } else {
-        "Select a profile"
-    })
+    .placeholder("Select a profile")
     .width(Length::Fixed(200.0));
 
     let profile_row = row![text("Profile: "), profile_selector,]

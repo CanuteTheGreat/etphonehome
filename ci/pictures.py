@@ -74,6 +74,12 @@ def run(width, height, dark, count, directory, seen):
         assert (body.getpixel((0, 0)) < 128) == dark, (name, "theme")
         assert len(set(body.getdata())) > 30, name
         assert image.size == (width, height)
+        if name == "main":
+            # A partial repaint once erased the top half of the picker value.
+            for top in (105, 112):
+                band = image.crop((290, top, 395, top+5)).convert("L")
+                low, high = band.getextrema()
+                assert high - low > 90, "Missing part of the selected profile"
         if name.startswith("filter-"):
             # A footer alone must never pass as a filter screenshot.
             rules = image.crop((205, height-310, width-40, height-100)).convert("L")

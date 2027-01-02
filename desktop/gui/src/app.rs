@@ -138,6 +138,12 @@ impl ProfileForm {
 
 impl EtPhoneHomeApp {
     pub fn new() -> (Self, Task<Message>) {
+        // Initialize the picker before the first frame. Updating just its text
+        // after the first paint can leave a half-drawn value on tiny-skia.
+        Self::with_profiles(load_profiles_from_config())
+    }
+
+    fn with_profiles(profiles: Vec<Profile>) -> (Self, Task<Message>) {
         let connection_service = ConnectionService::new();
         let log_rx = connection_service.subscribe_logs();
 
@@ -147,8 +153,8 @@ impl EtPhoneHomeApp {
             connection_state: ConnectionState::Disconnected,
             stats: ConnectionStats::default(),
             logs: Vec::new(),
-            profiles: Vec::new(),
-            selected_profile: None,
+            selected_profile: profiles.first().map(|p| p.name.clone()),
+            profiles,
             auto_reconnect: true,
             dark_mode: false,
             editing_profile: None,
@@ -161,17 +167,12 @@ impl EtPhoneHomeApp {
             discover_note: None,
         };
 
-        // Load profiles and the saved GUI preferences on startup
-        let load_profiles = Task::perform(
-            async { load_profiles_from_config().await },
-            Message::ProfilesLoaded,
-        );
         let load_settings = Task::perform(
             async { load_all_settings_from_config().await },
             Message::AllSettingsLoaded,
         );
 
-        (app, Task::batch([load_profiles, load_settings]))
+        (app, load_settings)
     }
 
     pub fn update(&mut self, message: Message) -> Task<Message> {
@@ -509,12 +510,6 @@ impl EtPhoneHomeApp {
             }
 
             // Async results
-            Message::ProfilesLoaded(profiles) => {
-                self.profiles = profiles;
-                self.selected_profile = self.profiles.first().map(|p| p.name.clone());
-                Task::none()
-            }
-
             Message::ProfileSaved(result) => {
                 if let Err(e) = result {
                     log::error!("Failed to save profile to config file: {}", e);
@@ -893,7 +888,7 @@ fn store_gui_settings(
 }
 
 /// Load profiles from config file
-async fn load_profiles_from_config() -> Vec<Profile> {
+fn load_profiles_from_config() -> Vec<Profile> {
     match Config::load_or_default() {
         Ok(config) => config.profiles,
         Err(e) => {
@@ -918,9 +913,7 @@ mod tests {
     use super::*;
 
     fn app_with(profiles: Vec<Profile>) -> EtPhoneHomeApp {
-        let (mut app, _) = EtPhoneHomeApp::new();
-        let _ = app.update(Message::ProfilesLoaded(profiles));
-        app
+        EtPhoneHomeApp::with_profiles(profiles).0
     }
 
     fn wifi(name: &str) -> Profile {

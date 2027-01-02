@@ -80,7 +80,8 @@ impl FilterConfig {
             // in the phone's "blocked by rule" log line), so send a stand-in
             // instead; this also works with phones already in the field.
             let id = match clean(&r.id) {
-                id if id.trim().is_empty() => format!("rule-{}", i),
+                // Counted from 1, like the window and filter-check.
+                id if id.trim().is_empty() => format!("rule-{}", i + 1),
                 id => id,
             };
             let protocol = match r.protocol {
@@ -147,7 +148,9 @@ impl FilterConfig {
                 if let Some(why) = rule.spec_problem() {
                     return Some(format!(
                         "filter rule {} (id {:?}): {}; fix or disable the rule",
-                        i, rule.id, why
+                        i + 1,
+                        rule.id,
+                        why
                     ));
                 }
             }
@@ -198,6 +201,7 @@ pub struct FilterCheck {
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct RuleProblem {
+    /// Position of the rule, counted from 1 (the first rule is 1).
     pub index: usize,
     pub id: String,
     pub why: String,
@@ -239,7 +243,7 @@ impl FilterConfig {
                 .filter(|(_, r)| self.enabled && r.enabled)
                 .filter_map(|(i, r)| {
                     r.spec_problem().map(|why| RuleProblem {
-                        index: i,
+                        index: i + 1,
                         id: r.id.clone(),
                         why,
                     })
@@ -294,16 +298,26 @@ impl FilterRule {
     /// `None` if every non-blank spec means the same thing on the desktop
     /// and on the phone. Blank specs mean "any" on both sides.
     fn spec_problem(&self) -> Option<String> {
+        self.spec_problem_field().map(|(_, why)| why)
+    }
+
+    /// Like `spec_problem`, and names the field it is about (`dest_ip`,
+    /// `source_ip`, `dest_port` or `source_port`), so a window can mark that
+    /// field.
+    pub fn spec_problem_field(&self) -> Option<(&'static str, String)> {
         fn spec(s: &Option<String>) -> Option<&str> {
             s.as_deref().map(str::trim).filter(|t| !t.is_empty())
         }
         for (field, value) in [("dest_ip", &self.dest_ip), ("source_ip", &self.source_ip)] {
             if let Some(v) = spec(value) {
                 if !is_address_spec(v) {
-                    return Some(format!(
-                        "{} {:?} is not an IP address or CIDR such as \"10.0.0.0/8\" \
-                         (decimal octets without leading zeros, no spaces)",
-                        field, v
+                    return Some((
+                        field,
+                        format!(
+                            "{} {:?} is not an IP address or CIDR such as \"10.0.0.0/8\" \
+                             (decimal octets without leading zeros, no spaces)",
+                            field, v
+                        ),
                     ));
                 }
             }
@@ -322,12 +336,15 @@ impl FilterRule {
                     |e| !matches!(PortRange::parse_all(e).as_slice(), [r] if r.start <= r.end),
                 );
                 if entries.is_empty() || bad.is_some() {
-                    return Some(format!(
-                        "{} {:?} has {}; use ports 0-65535 such as \"443\", \"8000-8080\" \
-                         or \"80,443\"",
+                    return Some((
                         field,
-                        v,
-                        bad.map_or("no port".to_string(), |e| format!("a bad entry {:?}", e))
+                        format!(
+                            "{} {:?} has {}; use ports 0-65535 such as \"443\", \"8000-8080\" \
+                             or \"80,443\"",
+                            field,
+                            v,
+                            bad.map_or("no port".to_string(), |e| format!("a bad entry {:?}", e))
+                        ),
                     ));
                 }
             }
@@ -810,10 +827,11 @@ mod tests {
             cfg.to_config_update().config.into_iter().collect();
         assert_eq!(m["filter.rules"], "4");
         assert_eq!(m["filter.rule.0"], "keep|true|block|any|10.0.0.0/8|||");
-        // Blank and whitespace-only ids get `rule-<index>`; an id made only
+        // Blank and whitespace-only ids get `rule-<number>` (counted from 1,
+        // like the window; the wire keys `filter.rule.<i>` stay 0-based); an id made only
         // of characters `clean` replaces ("\n" -> "_") is not blank.
-        assert_eq!(m["filter.rule.1"], "rule-1|true|block|any|10.0.0.0/8|||");
-        assert_eq!(m["filter.rule.2"], "rule-2|true|block|any|10.0.0.0/8|||");
+        assert_eq!(m["filter.rule.1"], "rule-2|true|block|any|10.0.0.0/8|||");
+        assert_eq!(m["filter.rule.2"], "rule-3|true|block|any|10.0.0.0/8|||");
         assert_eq!(m["filter.rule.3"], "_|true|block|any|10.0.0.0/8|||");
     }
 
@@ -937,7 +955,7 @@ mod tests {
             let why = filter(true, vec![rule("", "", "", ""), bad.clone()])
                 .wire_problem()
                 .unwrap_or_else(|| panic!("{:?} must be refused", bad));
-            assert!(why.contains("filter rule 1"), "{}", why);
+            assert!(why.contains("filter rule 2"), "{}", why);
             assert!(why.contains("\"typo\""), "{}", why);
             assert!(why.contains(field), "{}", why);
 

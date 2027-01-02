@@ -31,10 +31,13 @@ jobs:
           set -eo pipefail
           trap 'docker image rm etph-pictures:"$GITHUB_RUN_ID" >/dev/null || true' EXIT
           docker run --init --rm --network none etph-pictures:"$GITHUB_RUN_ID" bash -ec '
-            xvfb-run -a -s "-screen 0 1280x800x24" python3 ../ci/pictures.py >&2
+            rc=0
+            xvfb-run -a -s "-screen 0 1280x800x24" python3 ../ci/pictures.py >&2 || rc=$?
             tar cf - pictures
+            exit $rc
           ' | tar xf -
       - uses: actions/upload-artifact@v3
+        if: always()
         with:
           name: desktop-pictures
           path: pictures/

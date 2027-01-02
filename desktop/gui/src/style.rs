@@ -1,6 +1,35 @@
 //! Application styling and theming
 
-use iced::Color;
+use iced::widget::button;
+use iced::{Border, Color};
+
+/// A side-menu entry. The chosen page is the primary colour; the others keep the normal text
+/// colour on a raised, outlined button, so they look usable and not switched off (the plain
+/// secondary button is grey text on grey in the dark theme).
+pub fn nav_button(active: bool) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
+    move |theme, status| {
+        if active {
+            return button::primary(theme, status);
+        }
+        let p = theme.extended_palette();
+        let (fill, text) = match status {
+            button::Status::Hovered | button::Status::Pressed => {
+                (p.background.strong.color, p.background.strong.text)
+            }
+            _ => (p.background.base.color, p.background.base.text),
+        };
+        button::Style {
+            background: Some(fill.into()),
+            text_color: text,
+            border: Border {
+                color: p.background.strong.color,
+                width: 1.0,
+                radius: 4.0.into(),
+            },
+            ..button::Style::default()
+        }
+    }
+}
 
 /// Application theme colors
 // Custom color palette, superseded by iced's built-in Theme system (see

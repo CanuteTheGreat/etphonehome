@@ -2589,7 +2589,7 @@ mod tests {
         });
         let listing = format_profiles(&cfg);
         assert!(
-            listing.contains("WARNING: connect will refuse this profile: filter rule 0"),
+            listing.contains("WARNING: connect will refuse this profile: filter rule 1"),
             "{}",
             listing
         );

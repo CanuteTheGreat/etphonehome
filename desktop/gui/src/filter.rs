@@ -1,17 +1,21 @@
 use crate::message::Message;
 use etphonehome_common::{filter::Protocol, FilterAction, FilterConfig, FilterMode, FilterRule};
 use iced::{
-    widget::{button, column, row, text, text_input},
-    Element,
+    widget::{button, column, container, pick_list, row, text, text_input, toggler},
+    Element, Length,
 };
+
+/// A rule taken out by Delete, with the place it had, so that "Undo" can put it back.
+pub type Undo = Option<(usize, FilterRule)>;
 
 #[derive(Debug, Clone)]
 pub enum Edit {
     Toggle,
-    Mode,
+    Mode(FilterMode),
     Log,
     Add,
     Delete(usize),
+    Undo,
     Move(usize, usize),
     Rule(usize, Field),
 }
@@ -19,8 +23,8 @@ pub enum Edit {
 #[derive(Debug, Clone)]
 pub enum Field {
     Enabled,
-    Action,
-    Protocol,
+    Action(FilterAction),
+    Protocol(Option<Protocol>),
     Id(String),
     Source(String),
     Destination(String),
@@ -29,51 +33,76 @@ pub enum Field {
     Description(String),
 }
 
+/// Drop-down entries. They carry the words the user reads; the stored values stay as they were.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Choice<T>(T, &'static str);
+
+impl<T> std::fmt::Display for Choice<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.1)
+    }
+}
+
+const ACTIONS: [Choice<FilterAction>; 2] = [
+    Choice(FilterAction::Block, "Block"),
+    Choice(FilterAction::Allow, "Allow"),
+];
+const PROTOCOLS: [Choice<Option<Protocol>>; 4] = [
+    Choice(None, "Any protocol"),
+    Choice(Some(Protocol::Tcp), "TCP"),
+    Choice(Some(Protocol::Udp), "UDP"),
+    Choice(Some(Protocol::Icmp), "ICMP"),
+];
+const MODES: [Choice<FilterMode>; 2] = [
+    Choice(FilterMode::Blacklist, "Allow all except the rules"),
+    Choice(FilterMode::Whitelist, "Block all except the rules"),
+];
+
+/// Edit without undo memory (tests and callers that do not show the undo bar).
+#[cfg(test)]
 pub fn apply(f: &mut FilterConfig, edit: Edit) {
+    apply_with_undo(f, &mut None, edit)
+}
+
+pub fn apply_with_undo(f: &mut FilterConfig, undo: &mut Undo, edit: Edit) {
     use Edit::*;
     match edit {
         Toggle => f.enabled = !f.enabled,
         Log => f.log_blocked = !f.log_blocked,
-        Mode => {
-            f.mode = match f.mode {
-                FilterMode::Blacklist => FilterMode::Whitelist,
-                FilterMode::Whitelist => FilterMode::Blacklist,
+        Mode(m) => f.mode = m,
+        Add => {
+            *undo = None;
+            f.rules.push(FilterRule {
+                id: String::new(),
+                enabled: false,
+                action: FilterAction::Block,
+                protocol: None,
+                dest_ip: None,
+                dest_port: None,
+                source_ip: None,
+                source_port: None,
+                description: None,
+            })
+        }
+        Delete(i) if i < f.rules.len() => {
+            *undo = Some((i, f.rules.remove(i)));
+        }
+        Undo => {
+            if let Some((i, rule)) = undo.take() {
+                f.rules.insert(i.min(f.rules.len()), rule);
             }
         }
-        Add => f.rules.push(FilterRule {
-            id: String::new(),
-            enabled: false,
-            action: FilterAction::Block,
-            protocol: None,
-            dest_ip: None,
-            dest_port: None,
-            source_ip: None,
-            source_port: None,
-            description: None,
-        }),
-        Delete(i) if i < f.rules.len() => {
-            f.rules.remove(i);
+        Move(i, j) if i < f.rules.len() && j < f.rules.len() => {
+            *undo = None;
+            f.rules.swap(i, j)
         }
-        Move(i, j) if i < f.rules.len() && j < f.rules.len() => f.rules.swap(i, j),
         Rule(i, field) => {
             let Some(r) = f.rules.get_mut(i) else { return };
             let optional = |v: String| (!v.is_empty()).then_some(v);
             match field {
                 Field::Enabled => r.enabled = !r.enabled,
-                Field::Action => {
-                    r.action = match r.action {
-                        FilterAction::Allow => FilterAction::Block,
-                        FilterAction::Block => FilterAction::Allow,
-                    }
-                }
-                Field::Protocol => {
-                    r.protocol = match r.protocol {
-                        None | Some(Protocol::Any) => Some(Protocol::Tcp),
-                        Some(Protocol::Tcp) => Some(Protocol::Udp),
-                        Some(Protocol::Udp) => Some(Protocol::Icmp),
-                        Some(Protocol::Icmp) => None,
-                    }
-                }
+                Field::Action(a) => r.action = a,
+                Field::Protocol(p) => r.protocol = p,
                 Field::Id(v) => r.id = v,
                 Field::Source(v) => r.source_ip = optional(v),
                 Field::Destination(v) => r.dest_ip = optional(v),
@@ -86,112 +115,222 @@ pub fn apply(f: &mut FilterConfig, edit: Edit) {
     }
 }
 
-pub fn status(f: &FilterConfig) -> (String, bool) {
-    let c = f.check();
-    // Keep even a pasted, very long ID or port list out of the fixed footer.
-    let problem = c.problem.as_ref().map(|problem| {
-        let mut detail = problem.clone();
-        for (key, label) in [
-            ("dest_port", "destination port"),
-            ("source_port", "source port"),
-            ("dest_ip", "destination address"),
-            ("source_ip", "source address"),
-        ] {
-            detail = detail.replace(&format!(": {key} "), &format!(": {label} "));
-        }
-        if detail.chars().count() > 240 {
-            detail = detail.chars().take(200).collect();
-            detail.push_str("… Check the rule or disable it.");
-        }
-        detail
-    });
-    let verdict = problem.as_deref().unwrap_or(if f.enabled {
-        "Ready to send"
-    } else {
-        "Filter off, ready to send"
-    });
-    (
-        format!(
-            "{} / {} bytes · {} / {} rules · {}",
-            c.wire_bytes, c.max_wire_bytes, c.rules, c.max_rules, verdict
-        ),
-        c.usable(),
-    )
+/// The library's wording names config keys; the window says what the user sees.
+fn plain(detail: &str) -> String {
+    let mut detail = detail.to_string();
+    for (key, label) in [
+        ("dest_port", "destination port"),
+        ("source_port", "source port"),
+        ("dest_ip", "destination address"),
+        ("source_ip", "source address"),
+    ] {
+        detail = detail.replace(&format!(": {key} "), &format!(": {label} "));
+        detail = detail.replace(&format!("{key} \""), &format!("{label} \""));
+    }
+    detail
 }
 
-pub fn view(f: &FilterConfig) -> Element<'static, Message> {
+/// One line for the footer under the editor, and whether the profile may be saved.
+/// Errors come first and are shown in the error colour by the caller (second value of the
+/// tuple is `usable`; the text starts with "Can't save" when it is not).
+pub fn status(f: &FilterConfig) -> (String, bool) {
+    let c = f.check();
+    let text = match c.problem.as_ref() {
+        Some(problem) => {
+            // Keep even a pasted, very long ID or port list out of the fixed footer.
+            let mut detail = plain(problem);
+            if detail.chars().count() > 240 {
+                detail = detail.chars().take(200).collect();
+                detail.push_str("… Check the rule or disable it.");
+            }
+            format!("Can't save yet: {detail}")
+        }
+        None if f.enabled => "Ready to save".to_string(),
+        None => "Filter is off. Nothing is blocked.".to_string(),
+    };
+    (text, c.usable())
+}
+
+/// Says how much room is left, but only when it is getting tight (more than 80 percent used).
+pub fn room_note(f: &FilterConfig) -> Option<String> {
+    let c = f.check();
+    if c.problem.is_some() {
+        return None; // the error says it already
+    }
+    let used = (c.wire_bytes as f64 / c.max_wire_bytes as f64).max(c.rules as f64 / c.max_rules as f64);
+    if used <= 0.8 {
+        return None;
+    }
+    let by_bytes = if c.rules == 0 {
+        usize::MAX
+    } else {
+        let per_rule = (c.wire_bytes / c.rules).max(1);
+        c.max_wire_bytes.saturating_sub(c.wire_bytes) / per_rule
+    };
+    let more = by_bytes.min(c.max_rules.saturating_sub(c.rules));
+    Some(match more {
+        0 => "The filter is full: no more rules fit. Remove or merge rules, or shorten rule names.".to_string(),
+        1 => "The filter is nearly full: about 1 more rule fits.".to_string(),
+        n => format!("The filter is nearly full: about {n} more rules fit."),
+    })
+}
+
+fn danger_input(
+    theme: &iced::Theme,
+    status: text_input::Status,
+    bad: bool,
+) -> text_input::Style {
+    let mut style = text_input::default(theme, status);
+    if bad {
+        style.border.color = theme.extended_palette().danger.strong.color;
+        style.border.width = 2.0;
+    }
+    style
+}
+
+pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'static, Message> {
     use Edit::*;
     use Message::Filter;
     let mut content = column![
         text("Traffic filter").size(24),
         row![
-            button(if f.enabled { "Filter on" } else { "Filter off" }).on_press(Filter(Toggle)),
-            button(match f.mode {
-                FilterMode::Blacklist => "Default: allow",
-                FilterMode::Whitelist => "Default: block",
-            })
-            .on_press(Filter(Mode)),
-            button(if f.log_blocked {
-                "Log blocked: on"
-            } else {
-                "Log blocked: off"
-            })
-            .on_press(Filter(Log))
+            toggler(f.enabled)
+                .label(if f.enabled { "Filter on" } else { "Filter off" })
+                .on_toggle(|_| Filter(Toggle)),
+            toggler(f.log_blocked)
+                .label("Write blocked traffic to the log")
+                .on_toggle(|_| Filter(Log)),
         ]
-        .spacing(6),
-        text("Blank addresses and ports match anything. New rules are disabled.").size(14)
+        .spacing(24),
+        row![
+            text("Everything else:"),
+            pick_list(
+                MODES,
+                MODES.iter().find(|m| m.0 == f.mode).copied(),
+                |m: Choice<FilterMode>| Filter(Mode(m.0))
+            )
+            .width(230),
+        ]
+        .spacing(8)
+        .align_y(iced::Alignment::Center),
+        text("Blank addresses and ports match anything. New rules are off until you switch them on.")
+            .size(14)
     ]
     .spacing(8);
+    if let Some((i, _)) = undo {
+        content = content.push(
+            row![
+                text(format!("Rule {} deleted.", i + 1)),
+                button(text("Undo")).padding(5).on_press(Filter(Undo)),
+            ]
+            .spacing(10)
+            .align_y(iced::Alignment::Center),
+        );
+    }
     for (i, r) in f.rules.iter().enumerate() {
-        let input = move |hint: &'static str, v: &Option<String>, field: fn(String) -> Field| {
+        let problem = (f.enabled && r.enabled)
+            .then(|| r.spec_problem_field())
+            .flatten();
+        let bad = |field: &'static str| problem.as_ref().is_some_and(|(k, _)| *k == field);
+        let input = move |hint: &'static str,
+                          v: &Option<String>,
+                          field: fn(String) -> Field,
+                          key: &'static str| {
+            let is_bad = bad(key);
             text_input(hint, v.as_deref().unwrap_or_default())
                 .on_input(move |s| Filter(Rule(i, field(s))))
+                .style(move |t, s| danger_input(t, s, is_bad))
+        };
+        // The line under the field that is wrong: what is wrong and what to write.
+        let error_under = |keys: [&'static str; 2]| -> Option<Element<'static, Message>> {
+            match &problem {
+                Some((k, why)) if keys.contains(k) => {
+                    Some(text(plain(why)).size(14).style(text::danger).into())
+                }
+                _ => None,
+            }
         };
         content = content.push(
-            column![
-                row![
-                    text(format!("#{i}")).width(40),
-                    button(if r.enabled { "On" } else { "Off" })
-                        .on_press(Filter(Rule(i, Field::Enabled))),
-                    button(text(format!("{:?}", r.action)))
-                        .on_press(Filter(Rule(i, Field::Action))),
-                    button(match r.protocol.unwrap_or(Protocol::Any) {
-                        Protocol::Any => "Any",
-                        Protocol::Tcp => "TCP",
-                        Protocol::Udp => "UDP",
-                        Protocol::Icmp => "ICMP",
-                    })
-                    .on_press(Filter(Rule(i, Field::Protocol))),
-                    button("Up").on_press_maybe(i.checked_sub(1).map(|j| Filter(Move(i, j)))),
-                    button("Down")
-                        .on_press_maybe((i + 1 < f.rules.len()).then_some(Filter(Move(i, i + 1)))),
-                    button("Delete").on_press(Filter(Delete(i)))
+            container(
+                column![
+                    row![
+                        text(format!("Rule {}", i + 1)).width(60),
+                        toggler(r.enabled)
+                            .label(if r.enabled { "On" } else { "Off" })
+                            .width(Length::Shrink)
+                            .on_toggle(move |_| Filter(Rule(i, Field::Enabled))),
+                        pick_list(
+                            ACTIONS,
+                            ACTIONS.iter().find(|a| a.0 == r.action).copied(),
+                            move |a: Choice<FilterAction>| Filter(Rule(i, Field::Action(a.0)))
+                        )
+                        .width(90),
+                        pick_list(
+                            PROTOCOLS,
+                            PROTOCOLS
+                                .iter()
+                                .find(|p| p.0 == r.protocol || (p.0.is_none() && r.protocol == Some(Protocol::Any)))
+                                .copied(),
+                            move |p: Choice<Option<Protocol>>| Filter(Rule(i, Field::Protocol(p.0)))
+                        )
+                        .width(130),
+                        iced::widget::space::horizontal(),
+                        button(text("Up"))
+                            .padding(5)
+                            .style(button::secondary)
+                            .on_press_maybe(i.checked_sub(1).map(|j| Filter(Move(i, j)))),
+                        button(text("Down"))
+                            .padding(5)
+                            .style(button::secondary)
+                            .on_press_maybe(
+                                (i + 1 < f.rules.len()).then_some(Filter(Move(i, i + 1)))
+                            ),
+                        button(text("Delete"))
+                            .padding(5)
+                            .style(button::danger)
+                            .on_press(Filter(Delete(i)))
+                    ]
+                    .spacing(8)
+                    .align_y(iced::Alignment::Center),
+                    row![
+                        column![
+                            text("Name").size(13),
+                            text_input(&format!("rule-{}", i + 1), &r.id)
+                                .on_input(move |s| Filter(Rule(i, Field::Id(s))))
+                        ]
+                        .spacing(2)
+                        .width(Length::Fill),
+                        column![
+                            text("Description").size(13),
+                            input("Optional", &r.description, Field::Description, "")
+                        ]
+                        .spacing(2)
+                        .width(Length::Fill),
+                    ]
+                    .spacing(6),
+                    row![
+                        text("From").width(55),
+                        input("Source IP or CIDR", &r.source_ip, Field::Source, "source_ip"),
+                        input("Source ports", &r.source_port, Field::SourcePort, "source_port")
+                    ]
+                    .spacing(6),
+                    column(error_under(["source_ip", "source_port"])),
+                    row![
+                        text("To").width(55),
+                        input("Destination IP or CIDR", &r.dest_ip, Field::Destination, "dest_ip"),
+                        input("Ports, e.g. 80,443", &r.dest_port, Field::DestinationPort, "dest_port")
+                    ]
+                    .spacing(6),
+                    column(error_under(["dest_ip", "dest_port"])),
                 ]
                 .spacing(5),
-                row![
-                    text_input("Rule ID", &r.id).on_input(move |s| Filter(Rule(i, Field::Id(s)))),
-                    input("Description", &r.description, Field::Description)
-                ]
-                .spacing(6),
-                row![
-                    text("From").width(55),
-                    input("Source IP or CIDR", &r.source_ip, Field::Source),
-                    input("Source ports", &r.source_port, Field::SourcePort)
-                ]
-                .spacing(6),
-                row![
-                    text("To").width(55),
-                    input("Destination IP or CIDR", &r.dest_ip, Field::Destination),
-                    input("Ports, e.g. 80,443", &r.dest_port, Field::DestinationPort)
-                ]
-                .spacing(6)
-            ]
-            .spacing(5)
-            .padding([1, 5]),
+            )
+            .padding(8)
+            .style(container::bordered_box),
         );
     }
     content
-        .push(button("Add rule").on_press(Filter(Add)))
+        .push(button(text("Add rule")).on_press(Filter(Add)))
         .into()
 }
 
@@ -206,8 +345,8 @@ mod tests {
             Add,
             Rule(0, Field::Id("first".into())),
             Add,
-            Rule(1, Field::Action),
-            Rule(1, Field::Protocol),
+            Rule(1, Field::Action(FilterAction::Allow)),
+            Rule(1, Field::Protocol(Some(Protocol::Tcp))),
             Rule(1, Field::Enabled),
             Move(1, 0),
         ] {
@@ -235,11 +374,39 @@ mod tests {
         apply(&mut f, Toggle);
         assert!(!status(&f).1);
         assert!(status(&f).0.contains("destination port"));
+        assert!(status(&f).0.contains("filter rule 1 "), "{}", status(&f).0);
         apply(&mut f, Rule(0, Field::Enabled));
         assert!(status(&f).1);
     }
     #[test]
-    fn wire_limit_shown_at_boundary() {
+    fn room_is_named_in_words_only_when_more_than_80_percent_is_used() {
+        let mut f = FilterConfig::default();
+        apply(&mut f, Toggle);
+        assert_eq!(room_note(&f), None);
+        apply(&mut f, Add);
+        assert_eq!(room_note(&f), None, "small filter says nothing");
+        let wire = |f: &FilterConfig| f.check().wire_bytes;
+        // 79 percent of the 65535 bytes: still quiet.
+        let n = 65535 * 79 / 100 - wire(&f);
+        apply(&mut f, Rule(0, Field::Id("a".repeat(n))));
+        assert_eq!(room_note(&f), None, "{} bytes", wire(&f));
+        // 85 percent: one rule of that size is there, so not even one more fits
+        let n = 65535 * 85 / 100 - wire(&f) + f.rules[0].id.len();
+        apply(&mut f, Rule(0, Field::Id("a".repeat(n))));
+        let note = room_note(&f).unwrap();
+        assert!(note.contains("full") && note.contains("no more rules fit"), "{note}");
+        // many small rules: a count in words, no byte numbers
+        let mut f = FilterConfig::default();
+        for _ in 0..900 {
+            apply(&mut f, Add);
+        }
+        let note = room_note(&f).unwrap();
+        assert!(note.starts_with("The filter is nearly full: about "), "{note}");
+        assert!(note.ends_with(" more rules fit."), "{note}");
+        assert!(!note.contains("bytes") && !note.contains("65535"), "{note}");
+    }
+    #[test]
+    fn at_the_wire_limit_the_filter_is_usable_and_one_byte_more_is_refused() {
         let mut f = FilterConfig::default();
         apply(&mut f, Toggle);
         apply(&mut f, Add);
@@ -247,9 +414,38 @@ mod tests {
         let n = 65536 - f.check().wire_bytes;
         apply(&mut f, Rule(0, Field::Id("a".repeat(n))));
         let (line, ok) = status(&f);
-        assert!(ok && line.contains("65535 / 65535 bytes") && line.contains("1 / 1024 rules"));
+        assert!(ok && line == "Ready to save", "{line}");
         f.rules[0].id.push('a');
-        assert!(!status(&f).1);
-        assert!(status(&f).0.contains("65536 / 65535 bytes"));
+        let (line, ok) = status(&f);
+        assert!(!ok && line.starts_with("Can't save yet: "), "{line}");
+    }
+    #[test]
+    fn delete_can_be_undone_in_place_and_other_edits_forget_it() {
+        let mut f = FilterConfig::default();
+        let mut undo = None;
+        for (i, id) in ["a", "b", "c"].into_iter().enumerate() {
+            apply_with_undo(&mut f, &mut undo, Add);
+            apply_with_undo(&mut f, &mut undo, Rule(i, Field::Id(id.into())));
+        }
+        apply_with_undo(&mut f, &mut undo, Delete(1));
+        assert_eq!(f.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["a", "c"]);
+        apply_with_undo(&mut f, &mut undo, Undo);
+        assert_eq!(f.rules.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["a", "b", "c"]);
+        assert!(undo.is_none());
+        apply_with_undo(&mut f, &mut undo, Delete(2));
+        apply_with_undo(&mut f, &mut undo, Add);
+        apply_with_undo(&mut f, &mut undo, Undo);
+        assert_eq!(f.rules.len(), 3, "undo after another change does nothing");
+    }
+    #[test]
+    fn rules_are_counted_from_one_in_the_window_and_the_message() {
+        let mut f = FilterConfig::default();
+        apply(&mut f, Toggle);
+        apply(&mut f, Add);
+        apply(&mut f, Add);
+        apply(&mut f, Rule(1, Field::DestinationPort("99999".into())));
+        apply(&mut f, Rule(1, Field::Enabled));
+        assert!(status(&f).0.contains("filter rule 2 "), "{}", status(&f).0);
+        assert_eq!(f.check().unsupported[0].index, 2);
     }
 }

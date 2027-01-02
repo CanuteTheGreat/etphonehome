@@ -248,6 +248,16 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
     .spacing(5);
 
     let (status, usable) = crate::filter::status(&form.filter);
+    // An error is shown in the error colour; a full filter is said in words, not in bytes.
+    let mut footer = column![if usable {
+        text(status)
+    } else {
+        text(status).style(text::danger)
+    }]
+    .spacing(2);
+    if let Some(note) = crate::filter::room_note(&form.filter) {
+        footer = footer.push(text(note));
+    }
     let save_btn = button(text("Save"))
         .padding(10)
         .style(button::primary)
@@ -288,7 +298,7 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
     content_items.push(space::vertical().height(10).into());
     content_items.push(description_input.into());
     content_items.push(space::vertical().height(20).into());
-    content_items.push(crate::filter::view(&form.filter));
+    content_items.push(crate::filter::view(&form.filter, form.filter_undo.as_ref()));
 
     let content = column(content_items)
         .spacing(5)
@@ -297,7 +307,7 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
     container(
         column![
             scrollable(content).id("page").height(Length::Fill),
-            text(status),
+            footer,
             row![save_btn, cancel_btn].spacing(10)
         ]
         .spacing(8),

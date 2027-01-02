@@ -59,6 +59,9 @@ pub struct EtPhoneHomeApp {
     settings: Vec<(String, String)>,
     settings_error: Option<String>,
 
+    /// Settings page: also show the key of each setting as in config.toml.
+    show_config_names: bool,
+
     /// Phones found on the WiFi network.
     discovering: bool,
     found: Vec<FoundPhone>,
@@ -96,6 +99,8 @@ pub struct ProfileForm {
     /// config.toml.
     pub original_name: Option<String>,
     pub filter: FilterConfig,
+    /// The rule the last Delete took out, for "Undo".
+    pub filter_undo: crate::filter::Undo,
 }
 
 impl ProfileForm {
@@ -111,6 +116,7 @@ impl ProfileForm {
             is_new: true,
             original_name: None,
             filter: FilterConfig::default(),
+            filter_undo: None,
         }
     }
 
@@ -132,6 +138,7 @@ impl ProfileForm {
             is_new: false,
             original_name: Some(profile.name.clone()),
             filter: profile.filter.clone(),
+            filter_undo: None,
         }
     }
 }
@@ -156,6 +163,7 @@ impl EtPhoneHomeApp {
             log_rx,
             settings: default_settings_text(),
             settings_error: None,
+            show_config_names: false,
             discovering: false,
             found: Vec::new(),
             discover_note: None,
@@ -280,6 +288,10 @@ impl EtPhoneHomeApp {
                 Task::none()
             }
 
+            Message::ShowConfigNames(on) => {
+                self.show_config_names = on;
+                Task::none()
+            }
             Message::SettingEdited(key, value) => {
                 let mut scratch = Config::default();
                 match config::set_setting(&mut scratch, &key, &value) {
@@ -371,7 +383,7 @@ impl EtPhoneHomeApp {
 
             Message::Filter(edit) => {
                 if let Some(form) = &mut self.editing_profile {
-                    crate::filter::apply(&mut form.filter, edit);
+                    crate::filter::apply_with_undo(&mut form.filter, &mut form.filter_undo, edit);
                 }
                 Task::none()
             }
@@ -659,6 +671,10 @@ impl EtPhoneHomeApp {
             .collect()
     }
 
+    pub fn show_config_names(&self) -> bool {
+        self.show_config_names
+    }
+
     pub fn settings_error(&self) -> Option<&str> {
         self.settings_error.as_deref()
     }
@@ -691,11 +707,7 @@ impl EtPhoneHomeApp {
             button(text(label))
                 .width(Length::Fill)
                 .padding(10)
-                .style(if is_active {
-                    button::primary
-                } else {
-                    button::secondary
-                })
+                .style(crate::style::nav_button(is_active))
                 .on_press(Message::NavigateTo(view))
                 .into()
         };

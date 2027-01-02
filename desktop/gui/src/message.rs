@@ -45,6 +45,8 @@ pub enum Message {
 
     // One edit of a setting from the settings table (key as in config.toml, e.g. "default.interface")
     SettingEdited(String, String),
+    /// "Show names for the config file" switch on the settings page.
+    ShowConfigNames(bool),
 
     // State updates from connection service. The live connection is now
     // polled from `ConnectionService` on every Tick; these remain for

@@ -50,7 +50,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
             if app.show_config_names() {
                 line = line.push(text(format!("{} ({})", r.key, r.allowed)).size(12));
             }
-            items.push(line.into());
+            items.push(container(line).padding([4, 0]).into());
         }
         sections.push(column(items).spacing(5).into());
     }

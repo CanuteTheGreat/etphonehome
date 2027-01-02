@@ -6,7 +6,7 @@ use iced::{
 };
 
 /// A rule taken out by Delete, with the place it had, so that "Undo" can put it back.
-pub type Undo = Option<(usize, FilterRule)>;
+pub type UndoSlot = Option<(usize, FilterRule)>;
 
 #[derive(Debug, Clone)]
 pub enum Edit {
@@ -64,7 +64,7 @@ pub fn apply(f: &mut FilterConfig, edit: Edit) {
     apply_with_undo(f, &mut None, edit)
 }
 
-pub fn apply_with_undo(f: &mut FilterConfig, undo: &mut Undo, edit: Edit) {
+pub fn apply_with_undo(f: &mut FilterConfig, undo: &mut UndoSlot, edit: Edit) {
     use Edit::*;
     match edit {
         Toggle => f.enabled = !f.enabled,
@@ -136,6 +136,12 @@ fn plain(detail: &str) -> String {
 pub fn status(f: &FilterConfig) -> (String, bool) {
     let c = f.check();
     let text = match c.problem.as_ref() {
+        // The sentence that says what to write stands under the field itself; the footer only
+        // says why Save is off and where to look.
+        Some(_) if !c.unsupported.is_empty() => format!(
+            "Can't save yet: rule {} has a wrong entry (marked above). Fix it or switch the rule off.",
+            c.unsupported[0].index
+        ),
         Some(problem) => {
             // Keep even a pasted, very long ID or port list out of the fixed footer.
             let mut detail = plain(problem);
@@ -209,7 +215,7 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
                 MODES.iter().find(|m| m.0 == f.mode).copied(),
                 |m: Choice<FilterMode>| Filter(Mode(m.0))
             )
-            .width(230),
+            .width(270),
         ]
         .spacing(8)
         .align_y(iced::Alignment::Center),
@@ -217,16 +223,6 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
             .size(14)
     ]
     .spacing(8);
-    if let Some((i, _)) = undo {
-        content = content.push(
-            row![
-                text(format!("Rule {} deleted.", i + 1)),
-                button(text("Undo")).padding(5).on_press(Filter(Undo)),
-            ]
-            .spacing(10)
-            .align_y(iced::Alignment::Center),
-        );
-    }
     for (i, r) in f.rules.iter().enumerate() {
         let problem = (f.enabled && r.enabled)
             .then(|| r.spec_problem_field())
@@ -254,7 +250,7 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
             container(
                 column![
                     row![
-                        text(format!("Rule {}", i + 1)).width(60),
+                        text(format!("Rule {}", i + 1)).width(52),
                         toggler(r.enabled)
                             .label(if r.enabled { "On" } else { "Off" })
                             .width(Length::Shrink)
@@ -264,7 +260,7 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
                             ACTIONS.iter().find(|a| a.0 == r.action).copied(),
                             move |a: Choice<FilterAction>| Filter(Rule(i, Field::Action(a.0)))
                         )
-                        .width(90),
+                        .width(82),
                         pick_list(
                             PROTOCOLS,
                             PROTOCOLS
@@ -273,7 +269,7 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
                                 .copied(),
                             move |p: Choice<Option<Protocol>>| Filter(Rule(i, Field::Protocol(p.0)))
                         )
-                        .width(130),
+                        .width(118),
                         iced::widget::space::horizontal(),
                         button(text("Up"))
                             .padding(5)
@@ -290,7 +286,7 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
                             .style(button::danger)
                             .on_press(Filter(Delete(i)))
                     ]
-                    .spacing(8)
+                    .spacing(6)
                     .align_y(iced::Alignment::Center),
                     row![
                         column![
@@ -329,9 +325,15 @@ pub fn view(f: &FilterConfig, undo: Option<&(usize, FilterRule)>) -> Element<'st
             .style(container::bordered_box),
         );
     }
-    content
-        .push(button(text("Add rule")).on_press(Filter(Add)))
-        .into()
+    let mut add = row![button(text("Add rule")).on_press(Filter(Add))]
+        .spacing(12)
+        .align_y(iced::Alignment::Center);
+    if let Some((i, _)) = undo {
+        add = add
+            .push(text(format!("Rule {} deleted.", i + 1)))
+            .push(button(text("Undo")).padding(5).on_press(Filter(Undo)));
+    }
+    content.push(add).into()
 }
 
 #[cfg(test)]
@@ -373,8 +375,8 @@ mod tests {
         assert!(status(&f).1);
         apply(&mut f, Toggle);
         assert!(!status(&f).1);
-        assert!(status(&f).0.contains("destination port"));
-        assert!(status(&f).0.contains("filter rule 1 "), "{}", status(&f).0);
+        assert!(status(&f).0.contains("rule 1 has a wrong entry"), "{}", status(&f).0);
+        assert!(f.rules[0].spec_problem_field().unwrap().1.contains("destination port"));
         apply(&mut f, Rule(0, Field::Enabled));
         assert!(status(&f).1);
     }
@@ -445,7 +447,8 @@ mod tests {
         apply(&mut f, Add);
         apply(&mut f, Rule(1, Field::DestinationPort("99999".into())));
         apply(&mut f, Rule(1, Field::Enabled));
-        assert!(status(&f).0.contains("filter rule 2 "), "{}", status(&f).0);
+        assert!(status(&f).0.contains("rule 2 has"), "{}", status(&f).0);
         assert_eq!(f.check().unsupported[0].index, 2);
+        assert!(f.check().problem.unwrap().contains("filter rule 2 "));
     }
 }

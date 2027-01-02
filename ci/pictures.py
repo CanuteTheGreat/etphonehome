@@ -55,6 +55,28 @@ def bottom(steps=22):
     time.sleep(.35)
 
 
+def luminance(rgb):
+    def lin(c):
+        c /= 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = map(lin, rgb[:3])
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(image, box):
+    """WCAG contrast between the commonest colour (the fill) and the colour farthest from it (the text)."""
+    from collections import Counter
+    pixels = list(image.crop(box).convert("RGB").getdata())
+    fill = Counter(pixels).most_common(1)[0][0]
+    ink = max(pixels, key=lambda p: sum((a - b) ** 2 for a, b in zip(p, fill)))
+    hi, lo = sorted([luminance(fill), luminance(ink)], reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def reddish(image, box):
+    return sum(1 for r, g, b in image.crop(box).convert("RGB").getdata() if r > 150 and g < 100 and b < 100)
+
+
 def run(width, height, dark, count, directory, seen):
     import tomllib
     from PIL import ImageGrab, ImageChops
@@ -89,13 +111,27 @@ def run(width, height, dark, count, directory, seen):
         geometry = x("getwindowgeometry", "--shell", win).splitlines()
         assert f"WIDTH={width}" in geometry and f"HEIGHT={height}" in geometry, geometry
         if not count:
-            snap("main")
+            main = snap("main")
+            # The menu entries that are not the open page must read as usable, not switched off.
+            for label, top in [("Logs", 150), ("Settings", 196)]:
+                ratio = contrast(main, (18, top + 4, 162, top + 34))
+                assert ratio >= 4.5, (label, "side menu contrast", round(ratio, 2))
             click(85, 165)
             snap("logs")
             click(85, 210)
             snap("settings")
             bottom()
             snap("about")
+            # The raw config names are behind a switch: off first, on in the next picture.
+            x("mousemove", 500, 300, "click", "--repeat", 30, "--delay", 10, 4)
+            time.sleep(.3)
+            x("mousemove", 1, 1)
+            time.sleep(.3)
+            off = ImageGrab.grab(bbox=(0, 0, width, height), xdisplay=os.environ["DISPLAY"])
+            click(226, 86)
+            names = snap("settings-names")
+            assert ImageChops.difference(off, names).getbbox(), "switch changed nothing"
+            click(226, 86)
         click(85, 120)
         if not count:
             snap("profiles")
@@ -108,7 +144,7 @@ def run(width, height, dark, count, directory, seen):
             return
 
         # Change the last destination port with actual X keyboard events.
-        click(width - 130, height - 168)
+        click(width - 60, height - 176)
         x("key", "ctrl+a")
         x("type", "99999")
         time.sleep(.4)
@@ -117,6 +153,8 @@ def run(width, height, dark, count, directory, seen):
         # Check the button's fill, not just a rejected submit in update().
         save = (205, height - 53)
         assert valid.getpixel(save) != broken.getpixel(save), "Save still looks active"
+        # The error is in the error colour and stands next to the field, not only in the footer.
+        assert reddish(broken, (205, height - 260, width - 40, height - 110)) > 40, "no red error by the field"
         original = config.read_bytes()
         click(225, height - 41)
         assert config.read_bytes() == original
@@ -127,25 +165,37 @@ def run(width, height, dark, count, directory, seen):
         click(250, height - 124)  # Add rule
         bottom()
 
-        def toggle_pixels():
+        header = height - 307  # the new (last) rule's first line
+        def grab(box):
             x("mousemove", 1, 1)
             time.sleep(.25)
-            return ImageGrab.grab(bbox=(260, height-278, 297, height-257),
-                                  xdisplay=os.environ["DISPLAY"]).tobytes()
+            return ImageGrab.grab(bbox=box, xdisplay=os.environ["DISPLAY"])
 
-        off = toggle_pixels()
-        click(280, height - 268)  # Enable the new rule
-        assert toggle_pixels() != off, "New rule did not switch on"
-        click(450, height - 268)  # Move it up
-        click(280, height - 416)  # Switch it off in its new position
+        off = grab((286, header - 10, 320, header + 10)).tobytes()
+        click(300, header)  # Switch the new rule on
+        assert grab((286, header - 10, 320, header + 10)).tobytes() != off, "New rule did not switch on"
+        ACTION, PROTOCOL, MENU = 385, 470, 32
+        click(ACTION, header)
+        grab((0, 0, width, height)).save(OUT / "cal-action.png")
+        click(ACTION, header + MENU * 2)  # Allow
+        click(PROTOCOL, header)
+        grab((0, 0, width, height)).save(OUT / "cal-protocol.png")
+        click(PROTOCOL, header + MENU * 3)  # UDP
+        click(width - 183, header)  # Move it up
+        header -= 191
+        click(300, header)  # Switch it off in its new position
+        click(width - 78, header)  # Delete it
+        snap("filter-undo")
+        click(420, height - 124)  # Undo
         click(225, height - 41)
         for _ in range(50):
             if config.read_bytes() != original:
                 break
             time.sleep(.1)
         rules = tomllib.loads(config.read_text())["profiles"][0]["filter"]["rules"]
-        assert [(r["id"], r["enabled"]) for r in rules] == [
-            ("example-000", True), ("example-001", True), ("", False), ("example-002", True)
+        assert [(r["id"], r["enabled"], r["action"], r.get("protocol")) for r in rules] == [
+            ("example-000", True, "block", "tcp"), ("example-001", True, "block", "tcp"),
+            ("", False, "allow", "udp"), ("example-002", True, "block", "tcp")
         ], rules
         print("Verified real window edits", width, dark, flush=True)
     finally:

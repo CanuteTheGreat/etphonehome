@@ -100,7 +100,7 @@ pub struct ProfileForm {
     pub original_name: Option<String>,
     pub filter: FilterConfig,
     /// The rule the last Delete took out, for "Undo".
-    pub filter_undo: crate::filter::Undo,
+    pub filter_undo: crate::filter::UndoSlot,
 }
 
 impl ProfileForm {

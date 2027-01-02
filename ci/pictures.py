@@ -47,7 +47,7 @@ def x(*args):
 
 def click(a, b):
     x("mousemove", a, b, "click", 1)
-    time.sleep(.25)
+    time.sleep(.6)
 
 
 SIZE = (800, 600)
@@ -104,13 +104,17 @@ def run(width, height, dark, count, directory, seen):
         os.environ, HOME=directory, ETPHONEHOME_CONFIG=str(config), ICED_BACKEND="tiny-skia", ETPH_LOG="warn"))
 
 
+    def refresh():
+        x("windowsize", win, width - 1, height)
+        time.sleep(.3)
+        x("windowsize", win, width, height)
+        time.sleep(.3)
+
     def snap(name, redraw=True):
         # After a scroll the software renderer can leave a stale copy of a drop-down's text
         # (seen once, below the list); a size change makes it redraw the whole window.
         if redraw:
-            x("windowsize", win, width - 1, height)
-            time.sleep(.3)
-            x("windowsize", win, width, height)
+            refresh()
         x("mousemove", 1, 1)
         time.sleep(.5)
         assert proc.poll() is None
@@ -199,9 +203,17 @@ def run(width, height, dark, count, directory, seen):
         bottom()
 
         header = height - 307  # the new (last) rule's first line
-        off = grab((286, header - 10, 320, header + 10)).tobytes()
-        click(300, header)  # Switch the new rule on
-        assert grab((286, header - 10, 320, header + 10)).tobytes() != off, "New rule did not switch on"
+        def flip(y):
+            """Click the switch of the rule whose first line is at y; a lost click is tried again."""
+            box = (286, y - 10, 320, y + 10)
+            was = grab(box).tobytes()
+            for _ in range(3):
+                click(300, y)
+                if grab(box).tobytes() != was:
+                    return
+            raise AssertionError(("switch did not change", y))
+
+        flip(header)  # Switch the new rule on
         ACTION, PROTOCOL, MENU = 385, 490, 31
 
         def probes(px):
@@ -215,6 +227,7 @@ def run(width, height, dark, count, directory, seen):
             it shows on one side, then click the entry on that side. A busy machine can lose
             a click, so check that the field shows something new and otherwise try again."""
             field = (px - 40, header - 12, px + 40, header + 12)
+            refresh()
             before = grab(field).tobytes()
             for attempt in range(3):
                 shut = probes(px)
@@ -239,12 +252,20 @@ def run(width, height, dark, count, directory, seen):
 
         choose(ACTION, 2, 1, "filter-dropdown-action")  # Allow
         choose(PROTOCOL, 4, 2, "filter-dropdown")  # UDP
-        click(width - 199, header)  # Move it up
+        above = (220, header - 191 + 45, 470, header - 191 + 65)  # name of the rule above it
+        before_move = grab(above).tobytes()
+        for _ in range(3):
+            click(width - 199, header)  # Move it up
+            if grab(above).tobytes() != before_move:
+                break
+        else:
+            raise AssertionError("rule did not move up")
         header -= 191
-        click(300, header)  # Switch it off in its new position
+        flip(header)  # Switch it off in its new position
         click(width - 84, header)  # Delete it
         snap("filter-undo")
         click(469, height - 124)  # Undo
+        time.sleep(.5)
         click(225, height - 41)
         for _ in range(50):
             if config.read_bytes() != original:

@@ -15,6 +15,8 @@ jobs:
       - run: bash ci/pictures-native.sh
       - run: cd desktop && cargo build -p etphonehome-gui --bin pictures
       - run: bash ci/pictures-macos.sh
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
       - uses: actions/upload-artifact@v4
         with:
           name: macos-pictures

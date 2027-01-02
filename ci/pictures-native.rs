@@ -28,6 +28,10 @@ fn delay(event: Event) -> Task<Event> {
     )
 }
 
+fn view(app: &EtPhoneHomeApp) -> iced::Element<'_, Event> {
+    app.view().map(Event::App)
+}
+
 fn main() -> iced::Result {
     let output = std::env::args().nth(1).expect("output path");
     let width: u32 = std::env::args().nth(2).unwrap().parse().unwrap();
@@ -92,7 +96,7 @@ fn main() -> iced::Result {
             (app, load.map(Event::App).chain(delay(Event::Position)))
         },
         update,
-        |app: &EtPhoneHomeApp| app.view().map(Event::App),
+        view,
     )
     .title("ET Phone Home")
     .theme(EtPhoneHomeApp::theme)

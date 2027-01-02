@@ -8,6 +8,10 @@ on:
       - 'protocol/**'
       - 'ci/pictures*'
       - '.forgejo/workflows/desktop-pictures.yml'
+concurrency:
+  group: "latest:${{ github.workflow }}@${{ github.ref }}"
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   pictures:
     runs-on: arm64

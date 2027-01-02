@@ -228,7 +228,14 @@ def run(width, height, dark, count, directory, seen):
             a click, so check that the field shows something new and otherwise try again."""
             field = (px - 30, header - 7, px + 10, header + 7)  # the words, not the outline
             refresh()
-            before = grab(field).tobytes()
+            def words():
+                # Where the ink is; a focus tint or hover colour must not count as a new choice.
+                from collections import Counter
+                pixels = list(grab(field).convert("L").getdata())
+                paper = Counter(pixels).most_common(1)[0][0]
+                return [abs(p - paper) > 80 for p in pixels]
+
+            before = words()
             for attempt in range(3):
                 shut = probes(px)
                 click(px, header)
@@ -248,7 +255,7 @@ def run(width, height, dark, count, directory, seen):
                 time.sleep(.4)
                 x("click", 1)
                 time.sleep(.6)
-                if grab(field).tobytes() != before:
+                if words() != before:
                     return
                 x("key", "Escape")
             raise AssertionError(("drop-down choice did not take", px, index))

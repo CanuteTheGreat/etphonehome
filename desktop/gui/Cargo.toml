@@ -35,3 +35,8 @@ serde.workspace = true
 
 # Time formatting
 chrono = "0.4"
+toml_edit = { version = "0.22", features = ["serde"] }
+toml.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

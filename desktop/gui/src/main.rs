@@ -5,7 +5,9 @@
 
 mod app;
 mod components;
+mod filter;
 mod message;
+mod profile_save;
 mod style;
 mod views;
 

@@ -195,6 +195,12 @@ impl Config {
     pub fn save<P: AsRef<Path>>(&self, path: P) -> Result<()> {
         let path = path.as_ref();
         let content = toml::to_string_pretty(self).context("Failed to serialize config")?;
+        Self::save_document(path, &content)
+    }
+
+    /// Write an edited TOML document with the same protections as Config::save.
+    pub fn save_document(path: &Path, content: &str) -> Result<()> {
+        toml::from_str::<Config>(content).map_err(|_| anyhow::anyhow!("Invalid configuration"))?;
         let failed = || format!("Failed to write config file: {}", path.display());
 
         let target = resolve_symlinks(path).with_context(failed)?;

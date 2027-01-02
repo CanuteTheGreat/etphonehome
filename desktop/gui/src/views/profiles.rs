@@ -235,7 +235,7 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
     } else {
         Some(
             column![
-                text("Pairing token (shown in the phone app)"),
+                text("Pairing token (leave blank to keep saved token)"),
                 text_input("Token", &form.token)
                     .secure(true)
                     .padding(10)
@@ -261,13 +261,13 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
     ]
     .spacing(5);
 
+    let (status, usable) = crate::filter::status(&form.filter);
     let save_btn = button(text("Save"))
         .padding(10)
         .style(button::primary)
-        .on_press(Message::SaveProfile(
-            form.original_name.clone(),
-            form_to_profile(form),
-        ));
+        .on_press_maybe(
+            usable.then(|| Message::SaveProfile(form.original_name.clone(), form_to_profile(form))),
+        );
 
     let cancel_btn = button(text("Cancel"))
         .padding(10)
@@ -302,14 +302,21 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
     content_items.push(space::vertical().height(10).into());
     content_items.push(description_input.into());
     content_items.push(space::vertical().height(20).into());
-    content_items.push(row![save_btn, cancel_btn].spacing(10).into());
+    content_items.push(crate::filter::view(&form.filter));
 
     let content = column(content_items).spacing(5).padding(10);
 
-    container(content)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .into()
+    container(
+        column![
+            scrollable(content).height(Length::Fill),
+            text(status),
+            row![save_btn, cancel_btn].spacing(10)
+        ]
+        .spacing(8),
+    )
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
 }
 
 /// Convert form to Profile
@@ -341,9 +348,6 @@ pub(crate) fn form_to_profile(form: &ProfileForm) -> Profile {
         },
         token: Some(form.token.trim().to_string())
             .filter(|t| !t.is_empty() && form.connection_type != "usb"),
-        // Preserve whatever filter config the profile already had -- this form has no
-        // UI for editing filter rules, so clobbering it with FilterConfig::default()
-        // here would silently wipe out the user's configured rules on every save.
         filter: form.filter.clone(),
     }
 }

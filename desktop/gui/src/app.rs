@@ -95,11 +95,6 @@ pub struct ProfileForm {
     /// the old-named entry behind as an orphaned duplicate, both in memory and in
     /// config.toml.
     pub original_name: Option<String>,
-    /// The profile's traffic filter config, carried through the edit form untouched.
-    /// Without this, editing *any* field of an existing profile (even just its
-    /// description) would silently reset `filter` back to `FilterConfig::default()`
-    /// on save, discarding the user's configured filter rules -- the form had no way
-    /// to remember them since they're not editable here.
     pub filter: FilterConfig,
 }
 
@@ -133,7 +128,7 @@ impl ProfileForm {
             connection_type: format!("{:?}", profile.connection_type).to_lowercase(),
             description: profile.description.clone().unwrap_or_default(),
             address: profile.address.clone().unwrap_or_default(),
-            token: profile.token.clone().unwrap_or_default(),
+            token: String::new(),
             is_new: false,
             original_name: Some(profile.name.clone()),
             filter: profile.filter.clone(),
@@ -374,7 +369,24 @@ impl EtPhoneHomeApp {
                 Task::perform(delete_profile_from_config(name), Message::ProfileDeleted)
             }
 
-            Message::SaveProfile(original_name, profile) => {
+            Message::Filter(edit) => {
+                if let Some(form) = &mut self.editing_profile {
+                    crate::filter::apply(&mut form.filter, edit);
+                }
+                Task::none()
+            }
+            Message::SaveProfile(original_name, mut profile) => {
+                if profile.filter.wire_problem().is_some() {
+                    return Task::none();
+                }
+                let submitted = profile.clone();
+                if profile.token.is_none() && profile.connection_type != ConnectionType::Usb {
+                    profile.token = self
+                        .profiles
+                        .iter()
+                        .find(|p| Some(&p.name) == original_name.as_ref())
+                        .and_then(|p| p.token.clone());
+                }
                 // If this is a rename (editing an existing profile whose name field was
                 // changed), drop the stale entry under the old name first -- otherwise
                 // upserting under the new name leaves the old-named profile behind as an
@@ -403,7 +415,7 @@ impl EtPhoneHomeApp {
                 // it to config.toml, so any profile created or edited in the GUI was
                 // silently lost the moment the app restarted.
                 Task::perform(
-                    save_profile_to_config(original_name, profile),
+                    save_profile_to_config(original_name, submitted),
                     Message::ProfileSaved,
                 )
             }
@@ -782,18 +794,8 @@ async fn save_profile_to_config(
     profile: Profile,
 ) -> Result<(), String> {
     tokio::task::spawn_blocking(move || {
-        let mut config = Config::load_or_default().map_err(|e| e.to_string())?;
-        if let Some(old_name) = &original_name {
-            if old_name != &profile.name {
-                config.remove_profile(old_name);
-            }
-        }
-        config.upsert_profile(profile);
         let path = Config::default_path().map_err(|e| e.to_string())?;
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-        }
-        config.save(&path).map_err(|e| e.to_string())
+        crate::profile_save::save(&path, original_name.as_deref(), &profile)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -955,6 +957,34 @@ mod tests {
         assert_eq!(names, vec!["b".to_string(), "a2".to_string()]);
         assert_eq!(app.selected_profile().map(String::as_str), Some("a2"));
         assert!(app.profiles()[1].filter.enabled);
+    }
+
+    #[test]
+    fn invalid_filter_keeps_editor_open_and_saved_profile_unchanged() {
+        use crate::filter::{Edit::*, Field};
+        let mut phone = wifi("f");
+        phone.token = Some("SECRET_SENTINEL".into());
+        let mut app = app_with(vec![phone]);
+        let _ = app.update(Message::EditProfile("f".into()));
+        for edit in [
+            Toggle,
+            Add,
+            Rule(0, Field::Enabled),
+            Rule(0, Field::Destination("bad".into())),
+        ] {
+            let _ = app.update(Message::Filter(edit));
+        }
+        let form = app.editing_profile().unwrap();
+        let _view = crate::views::profiles::view(&app);
+        let save = Message::SaveProfile(
+            form.original_name.clone(),
+            crate::views::profiles::form_to_profile(form),
+        );
+        assert!(!format!("{save:?}").contains("SECRET_SENTINEL"));
+        drop(_view);
+        let _ = app.update(save);
+        assert!(app.editing_profile().is_some());
+        assert!(app.profiles()[0].filter.rules.is_empty());
     }
 
     #[test]
@@ -1162,9 +1192,9 @@ mod tests {
         let form = app.editing_profile().unwrap().clone();
         let p = crate::views::profiles::form_to_profile(&form);
         assert_eq!(p.token.as_deref(), Some("AbC123XyZ4567890"));
-        // Editing again shows the token; switching to USB drops it.
+        // Saved tokens never enter the edit form.
         let again = ProfileForm::from_profile(&p);
-        assert_eq!(again.token, "AbC123XyZ4567890");
+        assert!(again.token.is_empty());
         let mut usb = again;
         usb.connection_type = "usb".into();
         assert_eq!(crate::views::profiles::form_to_profile(&usb).token, None);

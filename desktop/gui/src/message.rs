@@ -26,6 +26,7 @@ pub enum Message {
     /// a stale duplicate behind under the old name.
     SaveProfile(Option<String>, Profile),
     CancelProfileEdit,
+    Filter(crate::filter::Edit),
 
     // Profile form updates
     ProfileNameChanged(String),

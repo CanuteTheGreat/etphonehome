@@ -537,7 +537,7 @@ cli = [
   "profiles.filter.mode",
   "profiles.filter.rules",
 ]
-gui = "-"
+gui = "Profiles > Edit > Filter"
 tray = "n/a"
 luci = "-"
 android = "n/a"

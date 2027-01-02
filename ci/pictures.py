@@ -175,11 +175,24 @@ def run(width, height, dark, count, directory, seen):
         click(300, header)  # Switch the new rule on
         assert grab((286, header - 10, 320, header + 10)).tobytes() != off, "New rule did not switch on"
         ACTION, PROTOCOL, MENU = 385, 490, 31
-        click(ACTION, header)
-        click(ACTION, header + MENU * 2)  # Allow
-        click(PROTOCOL, header)
-        snap("filter-dropdown")
-        click(PROTOCOL, header + MENU * 3)  # UDP
+
+        def below_is_menu(px):
+            # The list opens downwards when there is room, upwards when not; look where it is.
+            probe = (px - 20, header + MENU - 6, px + 20, header + MENU + 6)
+            return grab(probe).tobytes() != shut
+
+        def choose(px, entries, index, picture=None):
+            """Open the drop-down at px and click entry `index` (0-based) of `entries`."""
+            global shut
+            shut = grab((px - 20, header + MENU - 6, px + 20, header + MENU + 6)).tobytes()
+            click(px, header)
+            down = below_is_menu(px)
+            if picture:
+                snap(picture)
+            click(px, header + MENU * (index + 1) if down else header - MENU * (entries - index))
+
+        choose(ACTION, 2, 1)  # Allow
+        choose(PROTOCOL, 4, 2, "filter-dropdown")  # UDP
         click(width - 199, header)  # Move it up
         header -= 191
         click(300, header)  # Switch it off in its new position

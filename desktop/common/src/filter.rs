@@ -259,7 +259,7 @@ impl FilterConfig {
 pub const MAX_WIRE_RULES: usize = 1024;
 
 /// Filter mode determines default behavior
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum FilterMode {
     /// Block all traffic, allow only matching rules with ALLOW action

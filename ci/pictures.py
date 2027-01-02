@@ -174,19 +174,18 @@ def run(width, height, dark, count, directory, seen):
         off = grab((286, header - 10, 320, header + 10)).tobytes()
         click(300, header)  # Switch the new rule on
         assert grab((286, header - 10, 320, header + 10)).tobytes() != off, "New rule did not switch on"
-        ACTION, PROTOCOL, MENU = 385, 470, 32
+        ACTION, PROTOCOL, MENU = 385, 490, 31
         click(ACTION, header)
-        grab((0, 0, width, height)).save(OUT / "cal-action.png")
         click(ACTION, header + MENU * 2)  # Allow
         click(PROTOCOL, header)
-        grab((0, 0, width, height)).save(OUT / "cal-protocol.png")
+        snap("filter-dropdown")
         click(PROTOCOL, header + MENU * 3)  # UDP
-        click(width - 183, header)  # Move it up
+        click(width - 199, header)  # Move it up
         header -= 191
         click(300, header)  # Switch it off in its new position
-        click(width - 78, header)  # Delete it
+        click(width - 84, header)  # Delete it
         snap("filter-undo")
-        click(420, height - 124)  # Undo
+        click(469, height - 124)  # Undo
         click(225, height - 41)
         for _ in range(50):
             if config.read_bytes() != original:

@@ -226,7 +226,7 @@ def run(width, height, dark, count, directory, seen):
             The list opens downwards when there is room and upwards when not; wait until
             it shows on one side, then click the entry on that side. A busy machine can lose
             a click, so check that the field shows something new and otherwise try again."""
-            field = (px - 40, header - 12, px + 40, header + 12)
+            field = (px - 30, header - 7, px + 10, header + 7)  # the words, not the outline
             refresh()
             before = grab(field).tobytes()
             for attempt in range(3):
@@ -243,8 +243,11 @@ def run(width, height, dark, count, directory, seen):
                 down = now[0] != shut[0]
                 if picture and attempt == 0:
                     snap(picture, redraw=False)
-                click(px, header + MENU * (index + 1) if down else header - MENU * (entries - index))
-                time.sleep(.3)
+                # Let the list see the pointer arrive before the button goes down.
+                x("mousemove", px, header + MENU * (index + 1) if down else header - MENU * (entries - index))
+                time.sleep(.4)
+                x("click", 1)
+                time.sleep(.6)
                 if grab(field).tobytes() != before:
                     return
                 x("key", "Escape")

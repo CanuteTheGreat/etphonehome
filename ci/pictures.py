@@ -143,12 +143,21 @@ def run(width, height, dark, count, directory, seen):
         if count != 3:
             return
 
-        # Change the last destination port with actual X keyboard events.
-        click(width - 60, height - 176)
-        x("key", "ctrl+a")
-        x("type", "99999")
-        time.sleep(.4)
-        bottom()
+        def grab(box):
+            x("mousemove", 1, 1)
+            time.sleep(.25)
+            return ImageGrab.grab(bbox=box, xdisplay=os.environ["DISPLAY"])
+
+        # Change the last destination port with actual X keyboard events. A slow machine can
+        # swallow the first attempt, so look at the window and try again.
+        for _ in range(3):
+            click(width - 60, height - 176)
+            x("key", "ctrl+a")
+            x("type", "99999")
+            time.sleep(.6)
+            bottom()
+            if reddish(grab((0, 0, width, height)), (205, height - 260, width - 40, height - 110)) > 40:
+                break
         broken = snap("filter-broken")
         # Check the button's fill, not just a rejected submit in update().
         save = (205, height - 53)
@@ -166,11 +175,6 @@ def run(width, height, dark, count, directory, seen):
         bottom()
 
         header = height - 307  # the new (last) rule's first line
-        def grab(box):
-            x("mousemove", 1, 1)
-            time.sleep(.25)
-            return ImageGrab.grab(bbox=box, xdisplay=os.environ["DISPLAY"])
-
         off = grab((286, header - 10, 320, header + 10)).tobytes()
         click(300, header)  # Switch the new rule on
         assert grab((286, header - 10, 320, header + 10)).tobytes() != off, "New rule did not switch on"

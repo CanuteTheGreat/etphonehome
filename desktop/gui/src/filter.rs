@@ -88,7 +88,24 @@ pub fn apply(f: &mut FilterConfig, edit: Edit) {
 
 pub fn status(f: &FilterConfig) -> (String, bool) {
     let c = f.check();
-    let verdict = c.problem.as_deref().unwrap_or(if f.enabled {
+    // Keep even a pasted, very long ID or port list out of the fixed footer.
+    let problem = c.problem.as_ref().map(|problem| {
+        let mut detail = problem.clone();
+        for (key, label) in [
+            ("dest_port", "destination port"),
+            ("source_port", "source port"),
+            ("dest_ip", "destination address"),
+            ("source_ip", "source address"),
+        ] {
+            detail = detail.replace(&format!(": {key} "), &format!(": {label} "));
+        }
+        if detail.chars().count() > 240 {
+            detail = detail.chars().take(200).collect();
+            detail.push_str("… Check the rule or disable it.");
+        }
+        detail
+    });
+    let verdict = problem.as_deref().unwrap_or(if f.enabled {
         "Ready to send"
     } else {
         "Filter off, ready to send"
@@ -106,7 +123,7 @@ pub fn view(f: &FilterConfig) -> Element<'static, Message> {
     use Edit::*;
     use Message::Filter;
     let mut content = column![
-        text("Filter").size(24),
+        text("Traffic filter").size(24),
         row![
             button(if f.enabled { "Filter on" } else { "Filter off" }).on_press(Filter(Toggle)),
             button(match f.mode {
@@ -115,14 +132,14 @@ pub fn view(f: &FilterConfig) -> Element<'static, Message> {
             })
             .on_press(Filter(Mode)),
             button(if f.log_blocked {
-                "Logging on"
+                "Log blocked: on"
             } else {
-                "Logging off"
+                "Log blocked: off"
             })
             .on_press(Filter(Log))
         ]
         .spacing(6),
-        text("Blank addresses and ports match anything. New rules start off.").size(14)
+        text("Blank addresses and ports match anything. New rules are disabled.").size(14)
     ]
     .spacing(8);
     for (i, r) in f.rules.iter().enumerate() {
@@ -133,13 +150,18 @@ pub fn view(f: &FilterConfig) -> Element<'static, Message> {
         content = content.push(
             column![
                 row![
-                    text(format!("#{i}")),
+                    text(format!("#{i}")).width(40),
                     button(if r.enabled { "On" } else { "Off" })
                         .on_press(Filter(Rule(i, Field::Enabled))),
                     button(text(format!("{:?}", r.action)))
                         .on_press(Filter(Rule(i, Field::Action))),
-                    button(text(format!("{:?}", r.protocol.unwrap_or(Protocol::Any))))
-                        .on_press(Filter(Rule(i, Field::Protocol))),
+                    button(match r.protocol.unwrap_or(Protocol::Any) {
+                        Protocol::Any => "Any",
+                        Protocol::Tcp => "TCP",
+                        Protocol::Udp => "UDP",
+                        Protocol::Icmp => "ICMP",
+                    })
+                    .on_press(Filter(Rule(i, Field::Protocol))),
                     button("Up").on_press_maybe(i.checked_sub(1).map(|j| Filter(Move(i, j)))),
                     button("Down")
                         .on_press_maybe((i + 1 < f.rules.len()).then_some(Filter(Move(i, i + 1)))),
@@ -165,7 +187,7 @@ pub fn view(f: &FilterConfig) -> Element<'static, Message> {
                 .spacing(6)
             ]
             .spacing(5)
-            .padding(5),
+            .padding([1, 5]),
         );
     }
     content
@@ -212,7 +234,7 @@ mod tests {
         assert!(status(&f).1);
         apply(&mut f, Toggle);
         assert!(!status(&f).1);
-        assert!(status(&f).0.contains(&f.wire_problem().unwrap()));
+        assert!(status(&f).0.contains("destination port"));
         apply(&mut f, Rule(0, Field::Enabled));
         assert!(status(&f).1);
     }

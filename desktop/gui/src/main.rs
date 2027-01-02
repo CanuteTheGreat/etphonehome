@@ -104,7 +104,11 @@ fn main() -> iced::Result {
     .title("ET Phone Home")
     .subscription(EtPhoneHomeApp::subscription)
     .theme(EtPhoneHomeApp::theme)
-    .window_size((800.0, 600.0))
+    .window(iced::window::Settings {
+        size: iced::Size::new(800.0, 600.0),
+        min_size: Some(iced::Size::new(800.0, 600.0)),
+        ..Default::default()
+    })
     .run()
 }
 

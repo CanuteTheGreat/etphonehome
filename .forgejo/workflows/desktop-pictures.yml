@@ -1,0 +1,35 @@
+name: Desktop pictures
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "ci/desktop-pictures*"]
+    paths:
+      - 'desktop/**'
+      - 'protocol/**'
+      - 'ci/pictures*'
+      - '.forgejo/workflows/desktop-pictures.yml'
+jobs:
+  pictures:
+    runs-on: arm64
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with reusable system and Cargo layers
+        run: |
+          set -eo pipefail
+          version=$(sed -n 's/^channel *= *"\([^"]*\)".*/\1/p' rust-toolchain.toml)
+          tar cf - desktop protocol ci/pictures* | docker build --build-arg RUST_VERSION="$version" -f ci/pictures.Dockerfile -t etph-pictures:"$GITHUB_RUN_ID" -
+      - name: Exercise the offline window
+        run: |
+          set -eo pipefail
+          trap 'docker image rm etph-pictures:"$GITHUB_RUN_ID" >/dev/null || true' EXIT
+          docker run --init --rm --network none etph-pictures:"$GITHUB_RUN_ID" bash -ec '
+            xvfb-run -a -s "-screen 0 1280x800x24" python3 ../ci/pictures.py >&2
+            tar cf - pictures
+          ' | tar xf -
+      - uses: actions/upload-artifact@v3
+        with:
+          name: desktop-pictures
+          path: pictures/
+          retention-days: 7
+          if-no-files-found: error

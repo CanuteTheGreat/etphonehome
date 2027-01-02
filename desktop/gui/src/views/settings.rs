@@ -49,11 +49,10 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
             };
             items.push(
                 column![
-                    row![text(r.text), text("").width(Length::Fill), control]
+                    row![text(r.text).width(Length::Fill), control]
+                        .spacing(14)
                         .align_y(iced::Alignment::Center),
-                    text(format!("{} ({})", r.key, r.allowed))
-                        .size(12)
-                        .color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
+                    text(format!("{} ({})", r.key, r.allowed)).size(12),
                 ]
                 .spacing(2)
                 .into(),
@@ -75,13 +74,9 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
         row![
             text("Version"),
             text("").width(Length::Fill),
-            text(env!("CARGO_PKG_VERSION")).color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
+            text(env!("CARGO_PKG_VERSION")),
         ],
-        row![
-            text("Protocol"),
-            text("").width(Length::Fill),
-            text("v1.0").color(iced::Color::from_rgb(0.5, 0.5, 0.5)),
-        ],
+        row![text("Protocol"), text("").width(Length::Fill), text("v1.0"),],
     ]
     .spacing(5);
 
@@ -95,7 +90,12 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
     }
     content_items.push(space::vertical().height(30).into());
     content_items.push(about_section.into());
-    let content = scrollable(column(content_items).spacing(10).padding(10));
+    let content = scrollable(
+        column(content_items)
+            .spacing(10)
+            .padding(iced::Padding::new(10.0).right(24)),
+    )
+    .id("page");
 
     container(content)
         .width(Length::Fill)

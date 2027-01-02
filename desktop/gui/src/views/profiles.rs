@@ -34,12 +34,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
 
         let mut found_items: Vec<Element<Message>> = Vec::new();
         if let Some(note) = app.discover_note() {
-            found_items.push(
-                text(note.to_string())
-                    .size(14)
-                    .color(iced::Color::from_rgb(0.5, 0.5, 0.5))
-                    .into(),
-            );
+            found_items.push(text(note.to_string()).size(14).into());
         }
         for (i, f) in app.found().iter().enumerate() {
             found_items.push(
@@ -58,9 +53,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
         let found_list = column(found_items).spacing(5);
 
         let profile_list: Element<Message> = if app.profiles().is_empty() {
-            text("No profiles configured. Create one to get started.")
-                .color(iced::Color::from_rgb(0.5, 0.5, 0.5))
-                .into()
+            text("No profiles configured. Create one to get started.").into()
         } else {
             let items: Vec<Element<Message>> = app
                 .profiles()
@@ -78,8 +71,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
                             .unwrap_or("N/A"),
                         profile.connection_type
                     ))
-                    .size(12)
-                    .color(iced::Color::from_rgb(0.5, 0.5, 0.5));
+                    .size(12);
 
                     let edit_btn = button(text("Edit"))
                         .padding(5)
@@ -127,13 +119,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
         };
 
         let content = column![
-            row![
-                title,
-                button(text("")).width(Length::Fill),
-                find_btn,
-                create_btn
-            ]
-            .spacing(10),
+            row![title, space::horizontal(), find_btn, create_btn].spacing(10),
             found_list,
             space::vertical().height(20),
             profile_list,
@@ -304,11 +290,13 @@ fn view_profile_form(form: &ProfileForm) -> Element<'static, Message> {
     content_items.push(space::vertical().height(20).into());
     content_items.push(crate::filter::view(&form.filter));
 
-    let content = column(content_items).spacing(5).padding(10);
+    let content = column(content_items)
+        .spacing(5)
+        .padding(iced::Padding::new(10.0).right(24));
 
     container(
         column![
-            scrollable(content).height(Length::Fill),
+            scrollable(content).id("page").height(Length::Fill),
             text(status),
             row![save_btn, cancel_btn].spacing(10)
         ]

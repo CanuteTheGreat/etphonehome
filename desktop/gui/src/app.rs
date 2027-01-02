@@ -722,7 +722,7 @@ impl EtPhoneHomeApp {
             ConnectionState::Connecting { .. } | ConnectionState::Reconnecting { .. } => {
                 iced::Color::from_rgb(0.9, 0.7, 0.1)
             }
-            ConnectionState::Disconnected => iced::Color::from_rgb(0.5, 0.5, 0.5),
+            ConnectionState::Disconnected => self.theme().palette().text,
         };
 
         let status_indicator = text(status_text).color(status_color);

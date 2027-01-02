@@ -21,7 +21,11 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
         app.selected_profile().cloned(),
         Message::SelectProfile,
     )
-    .placeholder("Select a profile")
+    .placeholder(if app.profiles().is_empty() {
+        ""
+    } else {
+        "Select a profile"
+    })
     .width(Length::Fixed(200.0));
 
     let profile_row = row![text("Profile: "), profile_selector,]
@@ -100,7 +104,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
         ConnectionState::Connecting { .. } | ConnectionState::Reconnecting { .. } => {
             iced::Color::from_rgb(0.9, 0.7, 0.1)
         }
-        ConnectionState::Disconnected => iced::Color::from_rgb(0.5, 0.5, 0.5),
+        ConnectionState::Disconnected => app.theme().palette().text,
     };
 
     let status = text(status_text).size(16).color(status_color);
@@ -150,7 +154,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
     .spacing(5)
     .padding(10);
 
-    container(content)
+    container(iced::widget::scrollable(content))
         .width(Length::Fill)
         .height(Length::Fill)
         .into()

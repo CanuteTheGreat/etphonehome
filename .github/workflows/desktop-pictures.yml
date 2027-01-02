@@ -1,0 +1,23 @@
+name: Hosted Mac window pictures
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  pictures:
+    runs-on: macos-26-intel
+    timeout-minutes: 35
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/install-rust.sh
+      - run: bash ci/pictures-native.sh
+      - run: cd desktop && cargo build -p etphonehome-gui --bin pictures
+      - run: bash ci/pictures-macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-pictures
+          path: pictures/
+          retention-days: 7
+          if-no-files-found: error

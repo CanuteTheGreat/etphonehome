@@ -17,15 +17,14 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
         .style(button::secondary)
         .on_press(Message::ClearLogs);
 
-    let log_count =
-        text(format!("{} entries", app.logs().len())).color(iced::Color::from_rgb(0.5, 0.5, 0.5));
+    let log_count = text(format!("{} entries", app.logs().len()));
 
     let header = row![title, text("").width(Length::Fill), log_count, clear_btn,]
         .spacing(10)
         .align_y(iced::Alignment::Center);
 
     let log_content: Element<Message> = if app.logs().is_empty() {
-        container(text("No log entries yet").color(iced::Color::from_rgb(0.5, 0.5, 0.5)))
+        container(text("No log entries yet"))
             .center_x(Length::Fill)
             .center_y(Length::Fill)
             .into()
@@ -37,7 +36,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
             .take(500) // Limit displayed entries for performance
             .map(|entry| {
                 let level_color = match entry.level {
-                    LogLevel::Debug => iced::Color::from_rgb(0.5, 0.5, 0.5),
+                    LogLevel::Debug => app.theme().palette().text,
                     LogLevel::Info => iced::Color::from_rgb(0.3, 0.6, 0.9),
                     LogLevel::Warn => iced::Color::from_rgb(0.9, 0.7, 0.1),
                     LogLevel::Error => iced::Color::from_rgb(0.9, 0.2, 0.2),
@@ -59,10 +58,7 @@ pub fn view(app: &EtPhoneHomeApp) -> Element<'_, Message> {
                 );
 
                 row![
-                    text(time_str)
-                        .size(12)
-                        .color(iced::Color::from_rgb(0.5, 0.5, 0.5))
-                        .width(Length::Fixed(80.0)),
+                    text(time_str).size(12).width(Length::Fixed(80.0)),
                     text(level_str)
                         .size(12)
                         .color(level_color)

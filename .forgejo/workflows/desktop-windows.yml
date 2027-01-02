@@ -16,6 +16,7 @@ on:
       - 'android/core/**'
       - '.forgejo/scripts/package.sh'
       - '.forgejo/workflows/desktop-windows.yml'
+      - 'ci/pictures*'
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -97,6 +98,46 @@ jobs:
           name: etph-windows
           retention-days: 7
           path: dist/
+
+      - name: Build the isolated window capture entry point
+        if: github.ref_type != 'tag'
+        run: |
+          bash ci/pictures-native.sh
+          cd desktop
+          cargo build --release --target x86_64-pc-windows-gnu -p etphonehome-gui --bin pictures
+          cp target/x86_64-pc-windows-gnu/release/pictures.exe ../dist/
+      - uses: actions/upload-artifact@v3
+        if: github.ref_type != 'tag'
+        with:
+          name: window-probe
+          retention-days: 1
+          path: |
+            dist/pictures.exe
+            dist/*.toml
+
+  windows-pictures:
+    if: github.ref_type != 'tag'
+    needs: windows-msi
+    runs-on: windows-x86_64
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v3
+        with:
+          name: window-probe
+          path: dist
+      - name: Capture only in the dedicated CI console
+        shell: pwsh
+        run: |
+          if ($env:COMPUTERNAME -ne 'WINCI01') { throw 'Expected CI VM' }
+          & C:\ci\bin\run-interactive.ps1 -WorkDir $PWD.Path -Command 'pwsh -NoProfile -File ci/pictures-windows.ps1'
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v3
+        with:
+          name: windows-pictures
+          retention-days: 7
+          path: pictures/
+          if-no-files-found: error
 
   windows-e2e:
     name: Windows e2e (Wintun, service, tray)

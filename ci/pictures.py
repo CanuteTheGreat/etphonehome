@@ -104,9 +104,15 @@ def run(width, height, dark, count, directory, seen):
         os.environ, HOME=directory, ETPHONEHOME_CONFIG=str(config), ICED_BACKEND="tiny-skia", ETPH_LOG="warn"))
 
 
-    def snap(name):
+    def snap(name, redraw=True):
+        # After a scroll the software renderer can leave a stale copy of a drop-down's text
+        # (seen once, below the list); a size change makes it redraw the whole window.
+        if redraw:
+            x("windowsize", win, width - 1, height)
+            time.sleep(.3)
+            x("windowsize", win, width, height)
         x("mousemove", 1, 1)
-        time.sleep(.4)
+        time.sleep(.5)
         assert proc.poll() is None
         image = ImageGrab.grab(bbox=(0, 0, width, height), xdisplay=os.environ["DISPLAY"])
         image.save(OUT / f"{'dark' if dark else 'light'}-{width}-{name}.png")
@@ -218,7 +224,7 @@ def run(width, height, dark, count, directory, seen):
                 raise AssertionError(("drop-down did not open", px))
             down = now[0] != shut[0]
             if picture:
-                snap(picture)
+                snap(picture, redraw=False)
             click(px, header + MENU * (index + 1) if down else header - MENU * (entries - index))
 
         choose(ACTION, 2, 1)  # Allow

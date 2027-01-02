@@ -220,13 +220,13 @@ def run(width, height, dark, count, directory, seen):
             return [grab((px - 20, y - 6, px + 20, y + 6)).tobytes()
                     for y in (header + MENU, header - MENU)]
 
-        def choose(px, entries, index, picture=None):
+        def choose(px, entries, index, text_x, picture=None):
             """Open the drop-down at px and click entry `index` (0-based) of `entries`.
 
             The list opens downwards when there is room and upwards when not; wait until
             it shows on one side, then click the entry on that side. A busy machine can lose
             a click, so check that the field shows something new and otherwise try again."""
-            field = (px - 30, header - 7, px + 10, header + 7)  # the words, not the outline
+            field = (text_x[0], header - 6, text_x[1], header + 6)  # inside the field: the words, not the outline
             refresh()
             def words():
                 # Where the ink is; a focus tint or hover colour must not count as a new choice.
@@ -260,8 +260,8 @@ def run(width, height, dark, count, directory, seen):
                 x("key", "Escape")
             raise AssertionError(("drop-down choice did not take", px, index))
 
-        choose(ACTION, 2, 1, "filter-dropdown-action")  # Allow
-        choose(PROTOCOL, 4, 2, "filter-dropdown")  # UDP
+        choose(ACTION, 2, 1, (365, 400), "filter-dropdown-action")  # Allow
+        choose(PROTOCOL, 4, 2, (453, 490), "filter-dropdown")  # UDP
         above = (220, header - 191 + 45, 470, header - 191 + 65)  # name of the rule above it
         before_move = grab(above).tobytes()
         for _ in range(3):

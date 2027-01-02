@@ -402,11 +402,9 @@ mod tests {
             "{}",
             status(&f).0
         );
-        assert!(f.rules[0]
-            .spec_problem_field()
-            .unwrap()
-            .1
-            .contains("destination port"));
+        let (field, why) = f.rules[0].spec_problem_field().unwrap();
+        assert_eq!(field, "dest_port");
+        assert!(plain(&why).starts_with("destination port "), "{why}");
         apply(&mut f, Rule(0, Field::Enabled));
         assert!(status(&f).1);
     }
